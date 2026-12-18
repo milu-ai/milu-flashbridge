@@ -36,7 +36,12 @@ struct RoamingScreen:View {
             if let issue = controller.error {
                 Hint(text:issue,icon:"exclamationmark.triangle",color:.ochre)
             }
-            if controller.receiver { receive } else { arrange }
+            if controller.receiver { receive } else {
+                arrange
+                ForEach(compatible) { peer in
+                    if let issue = app.remoteAccess[peer.id]?.inputIssue { Hint(text:peer.name+" · "+issue,color:.ochre) }
+                }
+            }
             if !controller.permitted {
                 Card {
                     DescriptionRow(icon:"hand.raised",color:.ochre,title:"首次使用需要系统授权",
@@ -82,7 +87,7 @@ struct RoamingScreen:View {
                     if allowed.isEmpty {
                         SmallIcon(symbol:"display.2",color:.iris,size:38)
                         Text("连接另一块屏幕").font(.system(size:15,weight:.semibold))
-                        Text("在另一台 Mac 的「键鼠漫游」里选择「接收控制」，指定这台 Mac 并允许。再按实际摆放选择屏幕位置。")
+                        Text("在另一台 Mac 的「授权中心」允许这台 Mac 接收键鼠漫游，或发出临时邀请。然后在这里选择屏幕位置。")
                             .font(.system(size:12.5)).lineSpacing(4).foregroundStyle(Color.muted).fixedSize(horizontal:false,vertical:true)
                         if compatible.isEmpty { LinkButton("查看配对设备","arrow.right") { app.section = .overview } }
                         else { Tag(title:"等待对方允许控制",color:.ochre) }
@@ -126,7 +131,7 @@ struct RoamingScreen:View {
                 else if let active = controller.controlledBy { Tag(title:app.displayName(active)+" 正在控制",color:.ochre) }
             }
             Hairline()
-            SectionHeading(title:"可进入的本机屏幕",count:controller.screens.count) { Tag(title:"本次连接有效",color:.iris) }
+            SectionHeading(title:"可进入的本机屏幕",count:controller.screens.count) { Tag(title:controller.onDemand ? "按长期授权接入":"本次连接有效",color:.iris) }
             ForEach(controller.screens) { screen in
                 HStack {
                     Image(systemName:"display").foregroundStyle(Color.accentInk)
@@ -135,7 +140,8 @@ struct RoamingScreen:View {
                     if screen.id == CGMainDisplayID() { Tag(title:"主显示器",color:.bridgeBlue) }
                 }
             }
-            Hint(text:"这里只向选中的主控发出临时邀请。主控会看到屏幕尺寸，可选择一块屏幕作为入口。系统显示安全输入时会中止会话。",icon:"lock.shield")
+            Hint(text:"主控会看到屏幕尺寸，可选择一块屏幕作为入口。系统显示安全输入时会中止会话。",icon:"lock.shield")
+            LinkButton("设置长期授权，允许主控按需接入","lock.shield") { app.section = .access }
         }
     }
     private func openPrivacy(_ pane:String) {

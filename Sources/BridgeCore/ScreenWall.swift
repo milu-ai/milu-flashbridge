@@ -110,7 +110,7 @@ public enum WallCodec {
 }
 
 public enum WallEvent {
-    case offer(String, WallShare?)
+    case offer(String, WallShare?, UUID? = nil)
     case connected(WallLink)
     case picture(String, UUID)
     case command(String, UUID, WallCommand)
@@ -122,6 +122,7 @@ private struct WallInvitation: Codable, Equatable {
     let ticket: UUID
     let port: UInt16
     let share: WallShare
+    var request: UUID?
     var valid: Bool { port > 1023 && share.display.valid }
 }
 private enum WallPolicy: Codable {
@@ -280,7 +281,7 @@ public final class WallLink: @unchecked Sendable {
 extension MeshNode {
     static let wallProtocol = "MiluWall/1"
 
-    public func shareDisplay(_ share: WallShare, with id: String) {
+    public func shareDisplay(_ share: WallShare, with id: String, request: UUID? = nil) {
         queue.async { [self] in
             guard let peer = peers[id],peer.info.ready,peer.info.wallCapable,!peer.revoking,
                   let local = discovery?.local, share.display.valid, wall.links[id]?.viewer != true,
@@ -288,7 +289,7 @@ extension MeshNode {
                 workEvent(.wall(.error(id,"无法共享，请检查配对、设备方向和应用版本")));return
             }
             stopPublishingDisplay()
-            let invitation = WallInvitation(ticket:UUID(),port:local.port,share:share)
+            let invitation = WallInvitation(ticket:UUID(),port:local.port,share:share,request:request)
             wall.local = (id,invitation)
             peer.transmit("wall",WallPolicy.invite(invitation))
         }
@@ -324,7 +325,7 @@ extension MeshNode {
         wall.connecting[id] = nil
         if wall.links[id]?.viewer == true { wall.links[id]?.close() }
         wall.remote[id] = offer
-        workEvent(.wall(.offer(id,offer?.share)))
+        workEvent(.wall(.offer(id,offer?.share,offer?.request)))
     }
 
     public func stopViewingDisplay(_ id:String) {
@@ -334,10 +335,10 @@ extension MeshNode {
         }
     }
 
-    public func viewDisplay(_ id:String) {
+    public func viewDisplay(_ id:String, request:UUID? = nil) {
         queue.async { [self] in
             guard let peer = peers[id],peer.info.ready,peer.info.wallCapable,!peer.revoking,
-                  let local = discovery?.local,let grant = wall.remote[id],wall.local?.peer != id,
+                  let local = discovery?.local,let grant = wall.remote[id],grant.request == request,wall.local?.peer != id,
                   wall.links[id]?.live != true,wall.connecting[id] == nil else {
                 workEvent(.wall(.error(id,"请先让对方在「监看大屏」中共享屏幕"))); return
             }

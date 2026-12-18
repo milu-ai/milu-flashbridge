@@ -36,7 +36,9 @@ struct Preferences: View {
             setting("dot.radiowaves.left.and.right","自动发现","仅在雷雳网桥上寻找设备。关闭后仍可手动连接。",$app.autoDiscover)
                 .disabled(app.sending || app.state != .off)
             setting("moon.zzz","任务期间保持唤醒","传输文件或共享网络时防止空闲睡眠，合盖或手动睡眠仍会断开。",$app.awake)
-            setting("tray.and.arrow.down","自动接收已配对设备的文件","开启后已配对设备可直接写入收件箱，不会自动打开文件。",$app.autoAcceptFiles)
+            DescriptionRow(icon:"tray.and.arrow.down",color:.muted,title:"自动收件与设备授权",caption:"按设备选择自动收件、键鼠、监看、网络及其他权限。") {
+                Action("授权中心","lock.shield",.soft) { app.section = .access }
+            }
             DescriptionRow(icon:"folder",color:.sea,title:"收件箱",caption:Format.compact(app.receiveDirectory)) {
                 HStack {
                     Action("打开","folder") { app.openInbox() }
@@ -69,6 +71,7 @@ struct PanelView: View {
     @Environment(\.dismiss) var dismiss
     @ViewLocal var remote = ""
     @ViewLocal var copied = false
+    @ViewLocal private var master = false
     var body: some View {
         VStack(alignment:.leading,spacing:19) {
             switch panel {
@@ -76,9 +79,12 @@ struct PanelView: View {
                 title("本机授权","lock.shield")
                 ScrollView { AccessControls(peer:id) }.frame(height:414)
                 footer {
-                    LinkButton("全部关闭") { app.authorize(id,.init()) }
+                    Action("撤销此设备授权",nil,.destructive) { app.revokeDevice(id);dismiss() }
                     Action("完成",nil,.primary) { dismiss() }
                 }
+            case .networkAccess:
+                title("允许哪些设备上网","globe")
+                NetworkAccessPicker()
             case .guide: guide
             case .code(let peer): pair(peer)
             case .manual: manual
@@ -101,7 +107,7 @@ struct PanelView: View {
                     AppIcon(side:68)
                     VStack(alignment:.leading,spacing:5) {
                         Text("麋鹿闪桥  Milu FlashBridge").font(.title2.bold())
-                        Text("版本 \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "2.2.0")\n\(Bundle.main.object(forInfoDictionaryKey:"MiluPrerelease") as? String ?? "")  ·  macOS 14+").foregroundStyle(Color.muted)
+                        Text("版本 \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "2.3.0")\n\(Bundle.main.object(forInfoDictionaryKey:"MiluPrerelease") as? String ?? "")  ·  macOS 14+").foregroundStyle(Color.muted)
                     }
                 }
                 Text("多台 Mac 通过雷雳线一键网络共享。支持多屏监看与控制、键鼠漫游、文件互传、备份、媒体处理、本地 AI 与开发预览。").lineSpacing(4)
@@ -132,9 +138,9 @@ struct PanelView: View {
             }.padding(.horizontal,17).padding(.vertical,15).background(Color.inset,in:RoundedRectangle(cornerRadius:12))
             item("1","使用真正的雷雳数据线","用雷雳 3 / 4 / 5 数据线将其他 Mac 分别接到 A，不要首尾相接形成环路。普通 USB-C 充电线无法替代。")
             item("2","打开麋鹿闪桥并核对配对码","每台 Mac 都打开麋鹿闪桥，允许本地网络、传入连接和配件连接。点击配对，在两端核对相同的六位数字。")
-            item("3","一键网络共享","在 A 点「共享本机网络」，B、C 各自点「一键上网」并按系统提示授权。文件和文字可直接在传输中心发送，无需先共享网络。")
-            item("4","监看大屏","在其他 Mac 上选择「共享本机屏幕」并指定 A。回到 A 点「全部接入」，可全屏查看，点击已授权的画面即可控制。")
-            Hint(text:"分担媒体、远程管理、AI 和备份需要单独授权。在提供资源的 Mac 上打开「多机中控」，点主机旁的「本机授权」。",icon:"lock.shield")
+            item("3","一键网络共享","在 A 点「共享本机网络」并选择设备，其他 Mac 各自点「一键上网」。可启用助手待命和自动重连。")
+            item("4","监看大屏","在工作机的授权中心将 A 设为主控并检查系统权限。回到 A 点「全部接入」，可全屏监看，点击已授权的画面即可控制。")
+            Hint(text:"在授权中心可逐项调整、单台撤销或撤销全部。关闭窗口可在后台继续工作。",icon:"lock.shield")
             footer {
                 LinkButton("完整使用说明","arrow.up.right") { app.openManual() }
                 Action("连接诊断","waveform.path.ecg") { dismiss(); app.section = .diagnostics }
@@ -151,11 +157,18 @@ struct PanelView: View {
                 .font(.system(size:41,weight:.semibold,design:.monospaced)).tracking(4)
                 .foregroundStyle(Color.accentInk).frame(maxWidth:.infinity).padding(20)
                 .background(Color.bridgeBlue.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
-            Hint(text:confirmed ? "已在本机确认，等待另一台 Mac 确认。" : "配对后可交换文件和文字，并在主动共享时使用对方网络。")
+            if confirmed { Hint(text:"已在本机确认，等待另一台 Mac 确认。") }
+            else {
+                Toggle("同时将对方设为本机的长期主控",isOn:$master).disabled(!app.mayGrant || app.access.restricted)
+                Hint(text:master ? "允许对方查看并操作本机桌面、漫游键鼠、查看状态、响铃和保持唤醒、自动收件、备份、处理媒体和使用 AI。请仅用于自己的可信设备。" : "默认仅配对。首次设置无人值守工作机时，可勾选上方选项。")
+            }
             footer {
                 Action("取消配对",nil,.destructive) { app.mesh?.forget(peer.id); dismiss() }
                 if confirmed { Action("等待对方确认") { dismiss() } }
-                else { Action("数字一致，确认配对","checkmark",.primary) { app.mesh?.confirm(id:peer.id,code:peer.verificationCode) } }
+                else { Action("数字一致，确认配对","checkmark",.primary) {
+                    if master && app.mayGrant && !app.access.restricted { app.pendingWorkstation[peer.id] = peer.verificationCode }
+                    app.mesh?.confirm(id:peer.id,code:peer.verificationCode)
+                } }
             }
         }
     }

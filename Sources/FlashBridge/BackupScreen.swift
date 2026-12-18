@@ -113,7 +113,7 @@ struct BackupScreen:View {
             HStack {
                 Hint(text:"只有已获「接收项目备份」授权的 Mac 能写入。请预留保留历史版本所需的磁盘空间。")
                 Spacer()
-                LinkButton("管理授权","arrow.right") { app.section = .control }
+                LinkButton("管理授权","arrow.right") { app.section = .access }
             }
         }
     }

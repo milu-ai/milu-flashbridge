@@ -159,6 +159,11 @@ struct FileRow: View {
             Spacer()
             if item.status == .waiting && item.incoming {
                 Action("拒绝") { app.mesh?.cancel(item.id) }
+                if !app.access.permits(.receive,from:item.peerID) && !app.access.restricted {
+                    LinkButton("始终接收") { app.setRight(.receive,enabled:true,for:item.peerID) }
+                        .disabled(!app.mayGrant)
+                        .help("接收来自此 Mac 的全部待收文件，并记住今后的自动收件授权")
+                }
                 Action("接收","arrow.down",.primary) { app.mesh?.accept(item.id,directory:app.receiveDirectory) }
             } else if !item.status.finished {
                 if item.resumable && [.active,.queued].contains(item.status) {

@@ -21,7 +21,13 @@ struct LocalSurface:Identifiable {
 final class RoamController:ObservableObject {
     @Published var screens = LocalSurface.detect()
     @Published var layout = [String:RoamAssignment]()
-    @Published var offers = [String:[RoamDisplay]]()
+    @Published private var grants = [String:[RoamDisplay]]()
+    @Published private var invitations = [String:[RoamDisplay]]()
+    private var requests = [String:UUID]()
+    private var response:UUID?
+    private var savedRole:(Bool,String)?
+    var onDemand:Bool { response != nil }
+    var offers:[String:[RoamDisplay]] { grants.merging(invitations) { _,invitation in invitation } }
     @Published var source:UInt32 = CGMainDisplayID()
     @Published var speed:Double = 1
     @Published var excludeCorners = true
@@ -58,7 +64,7 @@ final class RoamController:ObservableObject {
             speed = min(2.5,max(0.5,app.defaults.double(forKey:"pointerSpeed.v3")))
         }
         excludeCorners = !app.defaults.bool(forKey:"useCorners.v3")
-        quartz.emergency = { [weak self] in self?.stop("已紧急停止，键鼠已回到本机") }
+        quartz.emergency = { [weak self] in self?.interrupt("已紧急停止，键鼠已回到本机") }
         quartz.route = { [weak self] type,event in self?.route(type,event) ?? false }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification,NSWorkspace.screensDidSleepNotification,NSWorkspace.sessionDidResignActiveNotification] {
@@ -100,14 +106,20 @@ final class RoamController:ObservableObject {
             }
             layout[peer] = RoamAssignment(side,display:displays.contains { $0.id == selected } ? selected:displays[0].id)
         } else { layout[peer] = nil }
+        if let app {
+            var ignored = Set(app.defaults.stringArray(forKey:"skipRoaming.v1") ?? [])
+            if side == nil { ignored.insert(peer) } else { ignored.remove(peer) }
+            app.defaults.set(Array(ignored),forKey:"skipRoaming.v1")
+        }
         save()
     }
     func remove(_ peer:String) {
         offline(peer)
         layout[peer] = nil;save()
+        if let app { app.defaults.set((app.defaults.stringArray(forKey:"skipRoaming.v1") ?? []).filter { $0 != peer },forKey:"skipRoaming.v1") }
     }
     func offline(_ peer:String) {
-        offers[peer] = nil
+        invitations[peer] = nil;grants[peer] = nil;requests[peer] = nil
         if receiver && peer == chosenController {
             if running { stop("主控设备已断开") }
             chosenController = ""
@@ -121,8 +133,62 @@ final class RoamController:ObservableObject {
         if running && !receiver && linked.isEmpty && ready.isEmpty { stop("键鼠连接已断开") }
     }
 
+    func updateGrant(_ id:String,summary:AccessSummary) {
+        let screens = summary.paused || summary.displays.isEmpty ? nil:summary.displays
+        if screens != grants[id],requests[id] != nil { cancelGranted(id) }
+        grants[id] = screens
+        if screens != nil { suggestPlacement(id) }
+    }
+    func cancelGranted(_ id:String) {
+        grants[id] = nil
+        guard let token = requests.removeValue(forKey:id) else { return }
+        app?.mesh?.sendAccess(.cancel(.roaming,token),to:id)
+        closePeer(id)
+        if running && !receiver && linked.isEmpty && requests.isEmpty { stop() }
+    }
+    func refused(_ id:String,token:UUID,message:String) {
+        guard requests[id] == token else { return }
+        cancelGranted(id);error = message
+        if let summary = app?.remoteAccess[id] { updateGrant(id,summary:summary) }
+    }
+    func cancelServing(_ id:String,token:UUID) {
+        if response == token,chosenController == id { stop() }
+    }
+    func serve(_ id:String,token:UUID) -> String? {
+        guard !running,let app,app.desktopIssue == nil,!app.wall.ownsInput else { return "键鼠正在使用或桌面不可用" }
+        savedRole = (receiver,chosenController)
+        receiver = true;chosenController = id;response = token
+        start()
+        guard running else {
+            restoreRole()
+            return error ?? "无法开启键鼠漫游"
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+12) { [weak self] in
+            guard let self,self.response == token,self.linked[id] == nil else { return }
+            self.stop()
+        }
+        return nil
+    }
+    private func restoreRole() {
+        if let previous = savedRole {
+            receiver = previous.0;chosenController = previous.1
+            savedRole = nil;refreshPermission()
+        }
+        response = nil
+    }
+    private func interrupt(_ message:String) {
+        if receiver { app?.suspendDesktop(chosenController) }
+        stop(message)
+    }
+    private func suggestPlacement(_ id:String) {
+        guard !running,layout[id] == nil,app?.defaults.stringArray(forKey:"skipRoaming.v1")?.contains(id) != true else { return }
+        let used = Set(layout.values.map(\.side))
+        if let side = [ScreenSide.right,.left,.top,.bottom].first(where:{ !used.contains($0) }) { position(id,side:side) }
+    }
+
     func start() {
         guard !running,let app,let mesh = app.mesh else { return }
+        guard !receiver || (!app.access.restricted && app.desktopIssue == nil) else { error = "请先恢复本机授权并解锁桌面";return }
         guard !app.wall.ownsInput else { error = "请先结束监看大屏的屏幕共享或键鼠控制";return }
         refreshScreens();refreshPermission()
         guard permitted else { error = "请先在系统设置中授予所需权限";return }
@@ -135,13 +201,22 @@ final class RoamController:ObservableObject {
         }
         do { try quartz.arm(controller:!receiver) }
         catch { quartz.stop();self.error = error.localizedDescription;return }
-        error = nil;save()
+        error = nil;if response == nil { save() }
         running = true;lastTick = now;lastReturn = now
         if receiver {
-            mesh.allowInput(from:chosenController,displays:screens.map(\.descriptor))
+            mesh.allowInput(from:chosenController,displays:screens.map(\.descriptor),request:response)
             badge("已允许 \(app.displayName(chosenController)) 控制本机",screen:source)
         } else {
-            for id in ready { mesh.connectInput(to:id) }
+            for id in ready {
+                if invitations[id] != nil { mesh.connectInput(to:id);continue }
+                guard let revision = app.remoteAccess[id]?.revision,grants[id] != nil else { continue }
+                let token = UUID()
+                requests[id] = token
+                mesh.sendAccess(.request(.roaming,revision,token),to:id)
+                DispatchQueue.main.asyncAfter(deadline:.now()+12) { [weak self] in
+                    if let self,self.linked[id] == nil { self.refused(id,token:token,message:"键鼠连接超时，请重试") }
+                }
+            }
         }
         let timer = Timer(timeInterval:0.2,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated { self?.watchdog() }
@@ -173,6 +248,8 @@ final class RoamController:ObservableObject {
         quartz.stop();panel?.orderOut(nil);panel = nil
         for link in linked.values { link.close() }
         linked.removeAll()
+        for (id,key) in requests { app?.mesh?.sendAccess(.cancel(.roaming,key),to:id) }
+        requests.removeAll();restoreRole()
         if wasRunning { app?.mesh?.stopInput();app?.updatePower() }
         if let message,wasRunning { app?.tell(message) }
     }
@@ -199,7 +276,7 @@ final class RoamController:ObservableObject {
     private func route(_ kind:CGEventType,_ event:CGEvent) -> Bool {
         guard running else { return false }
         if receiver {
-            if controlledBy != nil { stop("检测到本机点击，已收回控制") }
+            if controlledBy != nil { interrupt("检测到本机点击，已收回控制") }
             return false
         }
         if let id = controlling,let key = active {
@@ -233,14 +310,21 @@ final class RoamController:ObservableObject {
 
     func event(_ event:RoamEvent) {
         switch event {
-        case .offered(let id,let displays):
-            offers[id] = displays
+        case .offered(let id,let displays,let request):
+            if let request {
+                guard running,!receiver,requests[id] == request,grants[id] == displays,ready.contains(id) else {
+                    app?.mesh?.sendAccess(.cancel(.roaming,request),to:id)
+                    refused(id,token:request,message:"屏幕配置发生变化，请重试")
+                    return
+                }
+                app?.mesh?.connectInput(to:id,request:request);return
+            }
+            invitations[id] = displays
             if displays == nil {
                 if linked[id]?.controller == true { closePeer(id) }
-            } else if !running && layout[id] == nil {
-                let used = Set(layout.filter { offers[$0.key] != nil }.values.map(\.side))
-                if let side = [ScreenSide.right,.left,.top,.bottom].first(where:{ !used.contains($0) }) { position(id,side:side) }
-            }
+                requests[id] = nil
+                if running && !receiver && linked.isEmpty && requests.isEmpty { stop() }
+            } else { suggestPlacement(id) }
         case .connected(let link):
             guard running,link.controller != receiver,receiver ? link.peer == chosenController : ready.contains(link.peer) else {
                 link.close();return
@@ -249,9 +333,12 @@ final class RoamController:ObservableObject {
         case .closed(let id,let key):
             guard linked[id]?.id == key else { return }
             closePeer(id)
-            if running && (receiver || linked.isEmpty) { stop("键鼠专用连接已关闭，请重新开启") }
+            requests[id] = nil
+            if running && (receiver || linked.isEmpty && requests.isEmpty) { stop("键鼠专用连接已关闭，请重新开启") }
         case .unavailable(let id,let text):
             guard running else { return }
+            if let token = requests[id] { refused(id,token:token,message:text);return }
+            if let response { app?.mesh?.sendAccess(.refused(.roaming,response,text),to:chosenController) }
             error = text
             if receiver || linked.isEmpty && ready.count <= 1 { stop() }
             else { closePeer(id) }

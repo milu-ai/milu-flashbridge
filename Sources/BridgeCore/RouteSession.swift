@@ -3,11 +3,12 @@ import CryptoKit
 import Darwin
 
 struct RouteMessage: Codable {
-    enum Action: String, Codable { case configure, authorize, verify, stop, reply }
+    enum Action: String, Codable { case configure, authorize, verify, standby, heartbeat, stop, reply }
     var action: Action
     var plan: RoutePlan?
     var slots: Set<Int>?
     var error: String?
+    var restored: Bool?
 }
 
 enum LocalControl {
@@ -43,7 +44,8 @@ enum LocalControl {
     }
 }
 
-/// Runs as root only for an explicit local sharing session. It cannot open
+/// Runs only on the original locally approved socket. In standby it has no
+/// network configuration. Loss of the app heartbeat exits the worker. It cannot open
 /// remote connections, run caller-provided programs, or write persistent settings.
 public enum RouteWorker {
     public static func run(id: UUID, user: uid_t) throws {
@@ -89,8 +91,21 @@ public enum RouteWorker {
                     guard let session, let slots = message.slots else { throw BridgeError("共享尚未开始") }
                     try session.setLeases(slots)
                 case .verify:
-                    guard let session else { throw BridgeError("共享尚未开始") }
-                    try session.verify()
+                    guard let active = session else { throw BridgeError("共享尚未开始") }
+                    do { try active.verify() }
+                    catch {
+                        let issues = active.stop()
+                        guard issues.isEmpty else { throw BridgeError("恢复失败 · " + issues.joined(separator:" / ")) }
+                        session = nil
+                        try LocalControl.send(.init(action:.reply,error:error.localizedDescription,restored:true),socket)
+                        continue
+                    }
+                case .standby:
+                    let issues = session?.stop() ?? []
+                    guard issues.isEmpty else { throw BridgeError("恢复失败 · " + issues.joined(separator:" / ")) }
+                    session = nil
+                case .heartbeat:
+                    guard session == nil else { throw BridgeError("活动配置必须校验网络状态") }
                 case .stop:
                     let issues = session?.stop() ?? []
                     try LocalControl.send(.init(action: .reply, error: issues.isEmpty ? nil : "部分设置未恢复 · " + issues.joined(separator: " / ")), socket)
@@ -114,81 +129,132 @@ public final class RouteSession {
     public enum Event {
         case ready
         case allowed(Set<Int>)
+        case standby(String?)
         case stopped(String?)
     }
 
-    private let queue = DispatchQueue(label: "cn.flashbridge.session", qos: .userInitiated)
-    private let callback: (Event) -> Void
-    private let expectedDigest: String
-    private var worker: SocketHandle?
-    private var heartbeat: DispatchSourceTimer?
+    private let queue = DispatchQueue(label:"cn.flashbridge.session",qos:.userInitiated)
+    private let callback:(Event)->Void
+    private let expectedDigest:String
+    private var worker:SocketHandle?
+    private var heartbeat:DispatchSourceTimer?
     private var ended = false
+    private var configured = false
+    private let reusable:Bool
     private let cancelLock = NSLock()
-    private var cancelled = false
-    private var isCancelled: Bool {
-        cancelLock.lock(); defer { cancelLock.unlock() }
-        return cancelled
+    private var current = UUID()
+    private var closing = false
+
+    public init(expectedDigest:String,reusable:Bool = false,callback:@escaping(Event)->Void) {
+        self.expectedDigest = expectedDigest;self.reusable = reusable;self.callback = callback
+    }
+    deinit { heartbeat?.cancel();worker?.stop() }
+
+    private func token() -> UUID? {
+        cancelLock.lock();defer { cancelLock.unlock() }
+        return closing ? nil:current
+    }
+    private func invalidate(final:Bool) {
+        cancelLock.lock();defer { cancelLock.unlock() }
+        current = UUID()
+        if final { closing = true }
     }
 
-    public init(expectedDigest: String, callback: @escaping (Event) -> Void) {
-        self.expectedDigest = expectedDigest
-        self.callback = callback
-    }
-    deinit { heartbeat?.cancel(); worker?.stop() }
-
-    public func start(_ plan: RoutePlan) {
+    /// A caller must explicitly opt in to reusing the authenticated Unix
+    /// socket. Automatic retries are never allowed to start osascript.
+    public func prepare() {
+        guard reusable,let stamp = token() else { return }
         queue.async { [self] in
-            guard !ended, worker == nil else { return }
-            guard !isCancelled else { finish(nil); return }
+            guard !ended,worker == nil,stamp == token() else { return }
             do {
-                try plan.validate(Hardware.snapshot())
-                let socket = try authorize()
-                worker = socket
-                guard !isCancelled else { finish(nil); return }
-                try request(.init(action: .configure, plan: plan))
-                guard !isCancelled else { finish(nil); return }
-                let timer = DispatchSource.makeTimerSource(queue: queue)
-                timer.schedule(deadline: .now() + 5, repeating: 5)
-                timer.setEventHandler { [weak self] in
-                    do { try self?.request(.init(action: .verify)) }
-                    catch { self?.finish(error.localizedDescription) }
-                }
-                timer.resume(); heartbeat = timer
-                callback(.ready)
-            } catch { finish(isCancelled ? nil : error.localizedDescription) }
+                try establish()
+                guard stamp == token() else { return }
+                try request(.init(action:.heartbeat))
+                callback(.standby(nil))
+            } catch { finish(stamp == token() ? error.localizedDescription:nil) }
         }
     }
+    public func start(_ plan:RoutePlan,allowPrompt:Bool = true) {
+        guard let stamp = token() else { return }
+        queue.async { [self] in
+            guard !ended,!configured,stamp == token() else { return }
+            do {
+                try plan.validate(Hardware.snapshot())
+                guard stamp == token() else { return }
+                if worker == nil {
+                    guard allowPrompt else { throw BridgeError("请先在本机启用网络助手") }
+                    try establish()
+                }
+                guard stamp == token() else { return }
+                try request(.init(action:.configure,plan:plan))
+                configured = true
+                if stamp == token() { callback(.ready) }
+            } catch { finish(stamp == token() ? error.localizedDescription:nil) }
+        }
+    }
+    private func establish() throws {
+        worker = try authorize()
+        let timer = DispatchSource.makeTimerSource(queue:queue)
+        timer.schedule(deadline:.now()+5,repeating:5)
+        timer.setEventHandler { [weak self] in
+            guard let self,!self.ended else { return }
+            do {
+                let response = try self.request(.init(action:self.configured ? .verify:.heartbeat))
+                if response.restored == true {
+                    self.configured = false
+                    if self.reusable { self.callback(.standby(response.error)) }
+                    else { self.finish(response.error) }
+                }
+            } catch { self.finish(error.localizedDescription) }
+        }
+        timer.resume();heartbeat = timer
+    }
 
-    private func request(_ message: RouteMessage) throws {
+    @discardableResult private func request(_ message: RouteMessage) throws -> RouteMessage {
         guard let worker else { throw BridgeError("网络助手未连接") }
         try LocalControl.send(message, worker)
         let response = try LocalControl.read(worker)
         guard response.action == .reply else { throw BridgeError("网络助手响应异常") }
-        if let error = response.error { throw BridgeError(error) }
+        if let error = response.error, response.restored != true { throw BridgeError(error) }
+        return response
     }
-    public func update(slots: Set<Int>) {
+    public func update(slots:Set<Int>) {
+        guard let stamp = token() else { return }
         queue.async { [self] in
-            guard !ended, !isCancelled else { return }
-            do { try request(.init(action: .authorize, slots: slots)); callback(.allowed(slots)) }
-            catch { finish(error.localizedDescription) }
+            guard !ended,configured,stamp == token() else { return }
+            do {
+                try request(.init(action:.authorize,slots:slots))
+                if stamp == token() { callback(.allowed(slots)) }
+            } catch { finish(error.localizedDescription) }
         }
     }
-
+    public func standby() {
+        guard reusable else { stop();return }
+        invalidate(final:false)
+        queue.async { [self] in
+            guard !ended,token() != nil else { return }
+            guard worker != nil else { finish(nil);return }
+            do {
+                try request(.init(action:.standby));configured = false
+                callback(.standby(nil))
+            } catch { finish(error.localizedDescription) }
+        }
+    }
     public func stop() {
-        cancelLock.lock(); cancelled = true; cancelLock.unlock()
+        invalidate(final:true)
         queue.async { self.finish(nil) }
     }
 
-    private func finish(_ issue: String?) {
+    private func finish(_ issue:String?) {
         guard !ended else { return }
-        ended = true
-        heartbeat?.cancel(); heartbeat = nil
+        ended = true;invalidate(final:true)
+        heartbeat?.cancel();heartbeat = nil
         var message = issue
-        if worker != nil, issue == nil {
-            do { try request(.init(action: .stop)) }
+        if worker != nil && issue == nil {
+            do { try request(.init(action:.stop)) }
             catch { message = error.localizedDescription }
         }
-        worker?.stop(); worker = nil
+        worker?.stop();worker = nil
         callback(.stopped(message))
     }
 
@@ -205,9 +271,12 @@ public final class RouteSession {
         defer { unlink(socketPath) }
         guard chmod(socketPath, 0o600) == 0, Darwin.listen(server.fd, 2) == 0 else { throw BridgeError.system("无法监听网络助手") }
         let bootstrap = Self.bootstrap(path: path.path, digest: digest, id: id, user: getuid())
+        let prompt = reusable
+            ? "麋鹿闪桥将按需配置雷雳网络。断开即恢复设置，助手会待命至关闭助手或退出应用。"
+            : "麋鹿闪桥需要临时配置雷雳网桥，结束共享时将恢复设置。"
         let script = """
         on run argv
-          do shell script (item 1 of argv) with prompt "麋鹿闪桥需要临时配置雷雳网桥，结束共享时将恢复设置。" with administrator privileges
+          do shell script (item 1 of argv) with prompt "\(prompt)" with administrator privileges
         end run
         """
         let result = try ShellTool.run("/usr/bin/osascript", ["-e", script, bootstrap], timeout: 160, includeErrors: true)

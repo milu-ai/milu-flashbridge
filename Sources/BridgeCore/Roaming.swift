@@ -56,7 +56,7 @@ public struct RoamDisplay:Codable,Equatable,Identifiable,Sendable {
     public init(id:UInt32,width:Int,height:Int,main:Bool) {
         self.id = id;self.width = width;self.height = height;self.main = main
     }
-    var valid:Bool { (128...65536).contains(width) && (128...65536).contains(height) }
+    public var valid:Bool { (128...65536).contains(width) && (128...65536).contains(height) }
 }
 
 public struct RoamAssignment:Codable,Equatable,Sendable {

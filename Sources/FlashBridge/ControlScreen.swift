@@ -5,26 +5,66 @@ import BridgeCore
 struct AccessControls: View {
     @EnvironmentObject var app:AppState
     let peer:String
+    private var policy:DeviceAccess { app.access.policy(peer) }
     var body:some View {
-        VStack(alignment:.leading,spacing:14) {
-            Text("允许 \(app.displayName(peer)) 使用这台 Mac").font(.system(size:15,weight:.semibold)).lineLimit(2)
-            Text("指纹  \(peer.prefix(24).uppercased())").font(.system(size:11,design:.monospaced)).foregroundStyle(Color.muted)
+        VStack(alignment:.leading,spacing:15) {
+            HStack {
+                VStack(alignment:.leading,spacing:5) {
+                    Text(app.displayName(peer)).font(.system(size:16,weight:.semibold)).lineLimit(1)
+                    Text("指纹  \(peer.prefix(20).uppercased())").font(.system(size:11,design:.monospaced)).foregroundStyle(Color.muted)
+                }
+                Spacer()
+                if policy.rights.isSuperset(of:DeviceRight.workstation) { Tag(title:"主控 · \(policy.count) 项") }
+                else { Action("设为主控","checkmark.shield",.soft) { app.enableWorkstation(peer) } }
+            }
+            Hint(text:"主控可查看并操作本机屏幕、漫游键鼠、查看状态、响铃与保持唤醒、自动收件、备份、处理媒体和使用 AI。只授予你信任的 Mac。",icon:"lock.shield")
+            if app.access.restricted { Hint(text:"授权已暂停，修改将在恢复后生效。",color:.ochre) }
+            if !app.mayGrant { Hint(text:"远程操作期间无法增加本机授权。",color:.ochre) }
             Hairline()
-            row(\.monitor,"chart.bar","查看运行状态","共享硬件型号、系统、资源占用、唤醒和负载信息。")
-            row(\.manage,"power","远程操作","允许响铃、阻止闲置睡眠一小时和解除自己的请求。")
-            row(\.compute,"film.stack","分担媒体任务","自动处理对方发来的照片和视频，回传后移除临时文件。")
-            row(\.backup,"externaldrive","接收项目备份","允许写入专用版本目录，占用本机磁盘。可在增量备份页更换位置。")
-            row(\.ai,"sparkles","使用本地 AI","允许对方向本机选定的模型发送提示词，消耗本机算力。")
-            Hint(text:"开关立即生效，重连后保留。关闭授权会停止相应的协作任务。屏幕与文件共享仍需系统单独授权。",icon:"lock.shield")
-        }
+            row(.view,"display","主控接入时才开始录屏，包含通知和整个桌面。")
+            if policy.allows(.view) { displayPicker }
+            row(.control,"cursorarrow.click.2","允许操作当前账户。开启时会一并允许查看屏幕。")
+            row(.roaming,"computermouse","允许从屏幕边缘进入本机并操作键鼠。")
+            Hairline()
+            row(.monitor,"chart.bar","共享硬件、系统、负载及唤醒信息。")
+            row(.manage,"power","允许响铃、保持唤醒一小时及解除自己的保持请求。")
+            row(.receive,"tray.and.arrow.down","保存到本机收件箱，不自动打开。")
+            row(.compute,"film.stack","处理对方发来的照片或视频，回传成品。")
+            row(.backup,"externaldrive","允许写入专用版本目录，可在增量备份页更改位置。")
+            row(.ai,"sparkles","允许向本机选定的模型发送提示词。")
+            Hairline()
+            row(.internet,"globe","仅在本机开启网络共享时允许对方申请上网。")
+            row(.mediaDelivery,"paperplane","主动分发素材给该设备时跳过发送确认。")
+            if let folder = policy.folder {
+                DescriptionRow(icon:"folder",title:"长期只读目录",caption:Format.compact(folder.url)) {
+                    LinkButton("撤销") { app.rememberFolder(nil,for:peer) }
+                }
+            }
+            if let site = policy.website {
+                DescriptionRow(icon:"globe",title:"开发预览",caption:site.name+" · 127.0.0.1:\(site.port)") {
+                    LinkButton("撤销") { app.rememberSite(nil,for:peer) }
+                }
+            }
+            Hint(text:"修改立即保存，离线设备也可调整。可在传输中心和开发预览中记住所选目录与端口。")
+        }.padding(.trailing,10)
     }
-    private func row(_ key:WritableKeyPath<PeerAccess,Bool>,_ icon:String,_ name:String,_ detail:String) -> some View {
-        DescriptionRow(icon:icon,title:name,caption:detail) {
-            Toggle(name,isOn:Binding(get:{ (app.desk.granted[peer] ?? .init())[keyPath:key] },set:{ value in
-                var flags = app.desk.granted[peer] ?? .init()
-                flags[keyPath:key] = value
-                app.authorize(peer,flags)
-            })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+    private var displayPicker:some View {
+        let screens = LocalSurface.detect().filter { $0.stableID != nil }
+        return Picker("允许查看",selection:Binding(get:{ policy.fixedDisplay ?? "" },set:{ value in
+            var next = policy;next.fixedDisplay = value.isEmpty ? nil:value;app.editPolicy(next,for:peer)
+        })) {
+            Text("跟随主显示器").tag("")
+            if let selected = policy.fixedDisplay,!screens.contains(where:{ $0.stableID == selected }) {
+                Text("指定屏幕未连接").tag(selected)
+            }
+            ForEach(screens) { screen in Text("固定 · "+screen.caption).tag(screen.stableID ?? "") }
+        }.disabled(!app.mayGrant)
+    }
+    private func row(_ right:DeviceRight,_ icon:String,_ detail:String) -> some View {
+        DescriptionRow(icon:icon,title:right.label,caption:detail) {
+            Toggle(right.label,isOn:Binding(get:{ policy.allows(right) },set:{ value in
+                app.setRight(right,enabled:value,for:peer)
+            })).labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!app.mayGrant)
         }
     }
 }
@@ -42,13 +82,13 @@ struct ControlScreen: View {
                             Button(action.rawValue) { for peer in managed { app.mesh?.requestAction(action,on:peer.id) } }
                         }
                     } label:{ Label("管理 \(managed.count) 台远端",systemImage:"power") }.fixedSize()
-                } else { Tag(title:"资源自动刷新",color:.bridgeBlue) }
+                } else { LinkButton("授权中心","lock.shield") { app.section = .access } }
             }
             MachineCard(id:app.localID,peer:nil)
             ForEach(app.paired) { peer in MachineCard(id:peer.id,peer:peer) }
             if app.paired.isEmpty {
                 Card {
-                    DescriptionRow(icon:"macmini",color:.iris,title:"让主机看见其他 Mac 的状态",caption:"连接并配对后，在被管理的 Mac 上进入多机中控，点主机旁的「本机授权」。无屏幕使用时，可设置登录时启动并启用系统屏幕共享。") {
+                    DescriptionRow(icon:"macmini",color:.iris,title:"让主机看见其他 Mac 的状态",caption:"连接并配对后，在工作机的「授权中心」将你常用的 Mac 设为主控。建议一并检查登录启动和系统权限。") {
                         Action("去连接","arrow.right",.soft) { app.section = .overview }
                     }
                 }
@@ -59,7 +99,7 @@ struct ControlScreen: View {
                 SectionHeading(title:"已配对 · 当前离线",count:offline.count) { EmptyView() }
                 ForEach(offline,id:\.self) { id in
                     DescriptionRow(icon:"desktopcomputer",color:.muted,title:app.displayName(id),
-                                   caption:app.desk.granted[id]?.enabled == true ? "本机授权将在重连时生效":"尚未开放本机权限") {
+                                   caption:app.access.policy(id).enabled ? "本机授权将在重连时生效":"尚未开放本机权限") {
                         Action("本机授权","lock.shield") { app.panel = .grant(id) }
                     }
                 }
@@ -99,7 +139,7 @@ private struct MachineCard: View {
                 }
                 Spacer(minLength:4)
                 if !local && peer?.advanced == true {
-                    Action("本机授权",app.desk.granted[id]?.enabled == true ? "lock.open":"lock.shield",.soft) { app.panel = .grant(id) }
+                    Action("本机授权",app.access.policy(id).enabled ? "lock.open":"lock.shield",.soft) { app.panel = .grant(id) }
                 }
                 if local || allowed.manage {
                     Menu {

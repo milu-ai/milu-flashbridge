@@ -35,7 +35,7 @@ struct AIScreen:View {
                     if !local && app.desk.engines[selected] == nil { Text("设备不可用").tag(selected) }
                 }.labelsHidden().frame(maxWidth:240)
                 Spacer()
-                LinkButton("管理授权","arrow.right") { app.section = .control }
+                LinkButton("管理授权","arrow.right") { app.section = .access }
             }
             if local { LocalModelPicker() }
             else {

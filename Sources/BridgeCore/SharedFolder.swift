@@ -27,7 +27,7 @@ final class ReadOnlyFolder {
     private let device: dev_t
     private static let flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
 
-    init(url: URL, allowPrivateRoot: Bool = false) throws {
+    init(url: URL, allowPrivateRoot: Bool = false, grant:DirectoryGrant? = nil) throws {
         guard url.isFileURL, url.standardizedFileURL.path != "/", allowPrivateRoot || !url.lastPathComponent.hasPrefix(".") else {
             throw BridgeError("请选择一个普通文件夹")
         }
@@ -36,6 +36,9 @@ final class ReadOnlyFolder {
         var status = stat()
         guard fstat(descriptor,&status) == 0 else {
             Darwin.close(descriptor); throw BridgeError("无法读取所选文件夹")
+        }
+        if let grant, !grant.matches(status) {
+            Darwin.close(descriptor);throw BridgeError("共享目录身份已变化，请重新选择并授权")
         }
         root = descriptor; device = status.st_dev
         name = TextSafety.label(url.lastPathComponent,limit:128)
@@ -121,15 +124,17 @@ struct DownloadRequest {
 }
 
 extension MeshNode {
-    public func shareFolder(_ url: URL, with id: String) {
+    public func shareFolder(_ url: URL, with id: String, grant:DirectoryGrant? = nil) {
         queue.async { [self] in
             guard let peer = peers[id], peer.info.ready else { emit(.notice("请先完成配对")); return }
+            let token = UUID()
+            pendingShares[id] = token
             peer.directory.async {
                 do {
-                    let share = try ReadOnlyFolder(url:url)
+                    let share = try ReadOnlyFolder(url:url,grant:grant)
                     let first = try share.listing([],offset:0)
                     self.queue.async {
-                        guard self.peers[id] === peer, peer.info.ready else { return }
+                        guard self.peers[id] === peer, peer.info.ready, self.pendingShares[id] == token else { return }
                         self.closeFolder(id)
                         self.offeredFolders[id] = share
                         peer.send(Control(.folder, share.id,page:first))
@@ -142,6 +147,7 @@ extension MeshNode {
 
     public func endFolderShare(_ id:String) { queue.async { self.closeFolder(id) } }
     func closeFolder(_ id: String) {
+        pendingShares[id] = nil
         guard let share = offeredFolders.removeValue(forKey:id) else { return }
         peers[id]?.send(Control(.unshare,share.id))
         for flow in Array(flows.values) where flow.sourceFolder == share.id {

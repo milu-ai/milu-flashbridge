@@ -12,7 +12,7 @@ public struct WebPreview:Identifiable,Equatable {
     public var address:String? { port.map { "http://127.0.0.1:\($0)" } }
 }
 
-private enum WebSignal:Codable {
+enum WebSignal:Codable {
     case publish(UUID,String,UInt16)
     case withdraw(UUID)
     case open(UUID,UUID)
@@ -151,6 +151,7 @@ extension MeshNode {
                   (1024...65535).contains(port),work.web.offers.count < 24 else {
                 emit(.notice("请选择已配对的新版设备和有效的本地开发端口"));return
             }
+            guard !work.web.offers.values.contains(where:{ $0.publishing && $0.peer == id && Int($0.sourcePort) == port }) else { return }
             let clean = TextSafety.label(name)
             guard !clean.isEmpty else { emit(.notice("请填写服务名称"));return }
             let key = UUID()

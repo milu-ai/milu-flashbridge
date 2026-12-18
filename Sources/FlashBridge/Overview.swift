@@ -36,8 +36,8 @@ struct Overview: View {
                 }.fixedSize(horizontal:false,vertical:true)
             } else {
                 Card(gap:10,padding:14) {
-                    DescriptionRow(icon:"desktopcomputer.and.macbook",color:.iris,title:"多机中控",caption:"查看负载、远程操作，在提供资源的 Mac 上为对方授权。") {
-                        Action("设备与授权","arrow.right",.soft) { app.section = .control }
+                    DescriptionRow(icon:"desktopcomputer.and.macbook",color:.iris,title:"多机中控",caption:"可将常用 Mac 设为主控，重连后直接监看、操控和分配任务。") {
+                        Action("授权中心","lock.shield",.soft) { app.section = .access }
                     }
                 }
             }

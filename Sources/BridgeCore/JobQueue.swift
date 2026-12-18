@@ -45,7 +45,7 @@ private enum JobSignal:Codable {
 /// Mutable fields are confined to MeshNode.queue. The render task only reads captured values.
 final class RenderWork: @unchecked Sendable {
     var item:MediaJob
-    let choices:[String]
+    var choices:[String]
     let folder:URL
     let inputToken:UUID
     var outputToken:UUID?
@@ -103,6 +103,15 @@ extension MeshNode {
             }
             if failed > 0 { emit(.notice("已跳过 \(failed) 个不兼容或不可读的文件")) }
             scheduleMedia()
+        }
+    }
+
+    func stopMediaDelivery(to id:String) {
+        for job in Array(work.renders.values) where !job.item.assisting && job.choices.contains(id) {
+            job.choices.removeAll { $0 == id }
+            if job.item.worker == id || (job.item.worker == nil && job.choices.isEmpty) {
+                endJob(job,error:"已停止向此设备分发素材")
+            }
         }
     }
 

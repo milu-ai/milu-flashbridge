@@ -8,16 +8,19 @@ struct FoldersView: View {
         Card(gap:13) {
             if let peer = app.selected {
                 let name = app.publishedFolders[peer.id]
-                DescriptionRow(icon:"folder.badge.person.crop",color:.sea,title:name == nil ? "临时共享文件夹" : "正在共享「\(name!)」",
-                               caption:name == nil ? "只向 \(peer.name) 开放所选目录，对方可浏览并下载，断线后自动关闭。" : "仅 \(peer.name) 可以只读访问，不允许改动或删除文件。") {
+                DescriptionRow(icon:"folder.badge.person.crop",color:.sea,title:name == nil ? "只读共享文件夹" : "正在共享「\(name!)」",
+                               caption:name == nil ? "仅向 \(peer.name) 开放所选目录，可选仅本次或重连后自动恢复。" : app.access.policy(peer.id).folder == nil ? "仅本次共享，断线自动关闭。" : "已记住此目录。重连时只向 \(peer.name) 开放只读访问。") {
                     if name == nil {
-                        Action("选择文件夹","folder.badge.plus",.soft) { offer(to:peer) }
+                        Action("选择文件夹","folder.badge.plus",.soft) { offer(to:peer) }.disabled(app.access.restricted || !app.mayGrant)
                     } else {
-                        Action("停止共享","stop.fill",.destructive) { app.mesh?.endFolderShare(peer.id) }
+                        Action(app.access.policy(peer.id).folder == nil ? "停止共享":"停止并撤销","stop.fill",.destructive) {
+                            if app.access.policy(peer.id).folder != nil { app.rememberFolder(nil,for:peer.id) }
+                            else { app.mesh?.endFolderShare(peer.id) }
+                        }
                     }
                 }
             } else {
-                DescriptionRow(icon:"folder.badge.person.crop",color:.sea,title:"临时共享文件夹",
+                DescriptionRow(icon:"folder.badge.person.crop",color:.sea,title:"只读共享文件夹",
                                caption:"与另一台 Mac 配对后，可选一个文件夹供对方只读浏览、按需下载。断线自动关闭。") {
                     LinkButton("去配对","chevron.right") { app.section = .overview }
                 }
@@ -82,9 +85,18 @@ struct FoldersView: View {
         panel.title = "只读共享给 \(peer.name)"
         panel.message = "对方将可以浏览和下载这个文件夹内的普通文件，包括子目录。请选择专用的共享文件夹。"
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false
+        let remember = NSButton(checkboxWithTitle:"记住此目录，每次重连自动恢复只读共享",target:nil,action:nil)
+        remember.sizeToFit();panel.accessoryView = remember
+        let generation = app.accessGeneration
         panel.prompt = "开始只读共享"
         panel.begin { response in
-            if response == .OK, let url = panel.url { app.mesh?.shareFolder(url,with:peer.id) }
+            guard response == .OK, let url = panel.url,generation == app.accessGeneration,
+                  !app.access.restricted,app.mayGrant else { return }
+            if remember.state == .on { app.rememberFolder(url,for:peer.id) }
+            else {
+                if app.access.policy(peer.id).folder != nil { app.rememberFolder(nil,for:peer.id) }
+                app.mesh?.shareFolder(url,with:peer.id)
+            }
         }
     }
 }

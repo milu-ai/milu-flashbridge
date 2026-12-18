@@ -2,7 +2,7 @@
 
 # Milu FlashBridge · 麋鹿闪桥
 
-[简体中文](README.md) · [Download the beta](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.2.0-beta.1) · [MIT license](LICENSE)
+[简体中文](README.md) · [Download the beta](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.3.0-beta.1) · [MIT license](LICENSE)
 
 **One-click internet sharing for multiple Macs over Thunderbolt.** Watch multiple desktops on a full-screen wall, select an authorized Mac to control it, or move a keyboard and mouse between displays. Send files, distribute media jobs, back up project folders, run inference on a selected Mac, or share a local development site with a trusted peer. The application is built with SwiftUI and AppKit. The user interface is in Simplified Chinese.
 
@@ -21,7 +21,7 @@
 
 ## Install
 
-1. Download the universal ZIP and `SHA256SUMS.txt` from the [release](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.2.0-beta.1). Verify the archive in the download directory.
+1. Download the universal ZIP and `SHA256SUMS.txt` from the [release](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.3.0-beta.1). Verify the archive in the download directory.
 
 ```bash
 grep 'universal.zip$' SHA256SUMS.txt | shasum -a 256 -c -
@@ -34,13 +34,25 @@ grep 'universal.zip$' SHA256SUMS.txt | shasum -a 256 -c -
 
 | Goal | Steps |
 | --- | --- |
-| One-click internet sharing | On A with Wi-Fi or Ethernet, click **共享本机网络**. Other Macs click **一键上网**. Approve the networking changes locally on each Mac. Up to five IPv4 guest addresses are available. Stop sharing when done. IPv6, more specific routes, VPNs and proxies may follow a different path. |
-| Monitor multiple desktops | On each sender, open **监看大屏 → 共享本机屏幕**, choose the viewer and one display, then click **开始共享**. Grant screen recording permission. The optional control checkbox also requires Accessibility. On the viewer, click **全部接入** and **全屏**. Click a tile to zoom in and control it if authorized. Esc returns to the grid. Each sender can stop from the on-screen indicator. The app supports up to eight peers subject to ports and hardware. See the [wall guide](Docs/Wall.md). |
-| Share a mouse and keyboard | On B, open **键鼠漫游 → 接收控制**, select A, grant the required Accessibility permission and allow control. On A, choose **使用本机键鼠**, grant Accessibility and Input Monitoring if requested, select the local display and B's side and entrance screen, then click **开启漫游**. Repeat for C. Move back through the facing edge. Press **Control + Option + Esc** to stop. A physical mouse click on the receiving Mac also takes back control during a session. |
+| One-click internet sharing | On A with Wi-Fi or Ethernet, click **共享本机网络** and choose which paired Macs may connect. Other Macs click **一键上网**. Approve the networking changes locally on each Mac. Up to five IPv4 guest addresses are available. Stop sharing when done. IPv6, more specific routes, VPNs and proxies may follow a different path. |
+| Monitor multiple desktops | Each sender can grant **按需查看屏幕** once or send a temporary invitation from **监看大屏 → 共享本机屏幕**. Grant screen recording permission. The optional control checkbox also requires Accessibility. On the viewer, click **全部接入** and **全屏**. Click a tile to zoom in and control it if authorized. Esc returns to the grid. Each sender can stop from the on-screen indicator. The app supports up to eight peers subject to ports and hardware. See the [wall guide](Docs/Wall.md). |
+| Share a mouse and keyboard | On B, grant **接收键鼠漫游** to A once under **授权中心**, or offer a temporary session from **键鼠漫游 → 接收控制**. Grant Accessibility on B. On A, choose **使用本机键鼠**, grant Accessibility and Input Monitoring if requested, select the local display and B's side and entrance screen, then click **开启漫游**. Repeat for C. Move back through the facing edge. Press **Control + Option + Esc** to stop. A physical mouse click on the receiving Mac also takes back control during a session. |
 | Transfer files | Use **传输中心**. Select recipients, then send or drag files. Receivers can accept or decline individually. Both apps must stay running for interrupted ordinary transfers to resume within one hour. |
-| Borrow compute or storage | In **多机中控** on B, grant A the particular permission under **本机授权**. Then select B for a job from A. New grants default to off. Keyboard sharing always has separate, temporary consent. |
+| Borrow compute or storage | In **授权中心** on B, grant the specific permission to A. Then select B for a job from A. New grants default to off. Access can be revoked per device. |
 | Try local language models | Open **本地 AI**. Apple models require a supported device, region and macOS 26 or later. A local service can provide unauthenticated OpenAI-compatible model listing and chat endpoints on 127.0.0.1. The service itself may contact external providers. |
 | Preview a web app | Start a trusted HTTP development service, then publish a single loopback port to one Mac in **开发预览**. The recipient opens a temporary loopback entry. This grants access to writes as well as reads. |
+
+## Set up unattended Macs
+
+For a daily driver A and a worker B, configure access **on B**. Pair them once, checking the six digits on both machines. On B, select **同时将对方设为本机的长期主控** at pairing, or open **授权中心** and choose **设为主控** next to A. Only use this preset with a Mac you fully trust. It grants A access to the signed-in desktop and input, status and power actions, automatic file receipt, backup storage, media processing and the configured local AI engine. For a narrower role choose **选择权限**. Network sharing, a read-only folder, a development port and skipping media dispatch confirmation are separate choices.
+
+![Access Center showing simulated devices](Docs/images/access.png)
+
+- Under **无人值守准备**, check launch at login, idle sleep prevention, inbox and backup folder access, Screen Recording and Accessibility. The roaming sender may also need Input Monitoring. macOS manages those approvals. Ad hoc builds can require new approvals after an update.
+- After setup, initiate a wall or roaming session from A. No new invitation from B is needed. Active sessions and one-time tickets end on disconnect. The saved policy belongs to the two device identities. A logged-in, unlocked graphical session with a capturable display is required for viewing. The app cannot log in for you, unlock a session or create a virtual display.
+- On B, pause grants, disable a single capability, use **撤销** for one peer or **撤销全部** for every peer. Pairing, saved files and plans are preserved. From A, use **授权给我的设备** to relinquish access to one or all workers. Offline requests target the last known grant revision on reconnection.
+- The networking helper restores configuration on disconnect and, by default, remains available only while the app runs. Under **网络共享**, you can authorize it in advance and opt into automatic sharing or reconnecting to one pinned gateway. Each Mac needs local administrator approval again after quitting, rebooting or losing the helper. Passwords are never stored.
+- Existing collaboration grants carry over. The former automatic inbox switch is migrated only to previously paired devices. Temporary sharing never silently becomes a permanent grant. See the [setup guide in Chinese](Docs/Access.md).
 
 ## Privacy and limitations
 
@@ -58,6 +70,7 @@ Install Apple's current Command Line Tools with a recent Swift 6 toolchain. No t
 git clone https://github.com/milu-ai/milu-flashbridge.git
 cd milu-flashbridge
 Scripts/check.sh
+Scripts/check-access.sh
 Scripts/build.sh
 Scripts/check.sh --loopback
 Scripts/package.sh --skip-build

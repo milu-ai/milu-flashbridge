@@ -131,6 +131,7 @@ public enum WorkEvent {
     case web([WebPreview])
     case roaming(RoamEvent)
     case wall(WallEvent)
+    case access(String,GrantMessage)
 }
 
 final class WorkState {
@@ -216,6 +217,7 @@ extension MeshNode {
               payload.count <= 175_000 else { throw BridgeError("无效的协作消息") }
         let id = peer.info.id
         switch command.text {
+        case "access": try receiveAccess(payload,peer:peer)
         case "wall": try receiveWallPolicy(payload,peer:peer)
         case "roam": try receiveRoamPolicy(payload,peer:peer)
         case "web": try receivePreview(payload,peer:peer)

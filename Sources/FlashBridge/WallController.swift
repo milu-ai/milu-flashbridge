@@ -20,7 +20,7 @@ import BridgeCore
     #endif
 }
 
-/// All authorization state lives for the current connection only. The viewer
+/// Tickets, input leases and pending requests live only in memory. The viewer
 /// uses an ordinary first responder in the selected image, never a global tap.
 @MainActor final class WallController: ObservableObject {
     @Published var sharingTab = false
@@ -28,7 +28,13 @@ import BridgeCore
     @Published var display: UInt32 = CGMainDisplayID()
     @Published var recipient = ""
     @Published var allowControl = false
-    @Published var offers = [String:WallShare]()
+    @Published private var grants = [String:WallShare]()
+    @Published private var invitations = [String:WallShare]()
+    private var requests = [String:UUID]()
+    private var response:UUID?
+    var offers:[String:WallShare] { grants.merging(invitations) { _,invitation in invitation } }
+    var onDemand:Bool { response != nil }
+    func remembered(_ id:String) -> Bool { grants[id] != nil && invitations[id] == nil }
     @Published var joining = Set<String>()
     @Published var feeds = [WallFeed]()
     @Published private(set) var publishing: String?
@@ -66,9 +72,9 @@ import BridgeCore
 
     func attach(to app: AppState) {
         self.app = app
-        quartz.emergency = { [weak self] in self?.stopSharing("已紧急停止屏幕共享") }
+        quartz.emergency = { [weak self] in self?.interruptSharing("已紧急停止屏幕共享") }
         quartz.route = { [weak self] _,_ in
-            if self?.controlled == true { self?.stopSharing("检测到本机鼠标点击，已收回屏幕控制") }
+            if self?.controlled == true { self?.interruptSharing("检测到本机鼠标点击，已收回屏幕控制") }
             return false
         }
         let workspace = NSWorkspace.shared.notificationCenter
@@ -128,8 +134,54 @@ import BridgeCore
             leave(item.id);error = "等待画面超时，请让对方检查录屏权限并重新共享"
         }
     }
+    func updateGrant(_ id:String,summary:AccessSummary) {
+        let share = summary.paused ? nil:summary.screen
+        if share != grants[id],requests[id] != nil { leave(id) }
+        grants[id] = share
+    }
+    func cancelGranted(_ id:String) {
+        grants[id] = nil
+        if requests[id] != nil { leave(id) }
+    }
+    func refused(_ id:String,token:UUID,message:String) {
+        guard requests[id] == token else { return }
+        leave(id);error = message
+    }
+    func cancelServing(_ id:String,token:UUID) {
+        if response == token,publishing == id { stopSharing() }
+    }
+    private func interruptSharing(_ reason:String) {
+        if let id = publishing { app?.suspendDesktop(id) }
+        stopSharing(reason)
+    }
+    /// Re-evaluate the selected surface immediately before issuing the ticket.
+    /// Missing TCC privileges must never launch a prompt on the receiver.
+    func serve(_ id:String,share:WallShare,token:UUID) -> String? {
+        guard let app,let mesh = app.mesh,targets.contains(where:{ $0.id == id }),
+              publishing == nil,feeds.isEmpty,joining.isEmpty,!fullScreen,!app.roamer.running else {
+            return "该 Mac 正在共享、监看或使用键鼠漫游"
+        }
+        reloadScreens()
+        guard app.desktopIssue == nil,CGPreflightScreenCaptureAccess(),
+              displays.contains(where:{ $0.descriptor == share.display }) else { return "显示器、锁屏状态或录屏权限已变化" }
+        if share.canControl {
+            guard !quartz.secure,QuartzInput.allowed(false) else { return "该 Mac 正在安全输入或缺少辅助功能权限" }
+            do { try quartz.arm(controller:false) } catch { quartz.stop();return error.localizedDescription }
+        }
+        error = nil;sharingTab = true;display = share.display.id;allowControl = share.canControl
+        recipient = id;publishing = id;response = token
+        mesh.shareDisplay(share,with:id,request:token)
+        showIndicator();updateState()
+        DispatchQueue.main.asyncAfter(deadline:.now()+12) { [weak self] in
+            guard let self,self.response == token,!self.sending else { return }
+            self.stopSharing()
+        }
+        return nil
+    }
+
     func share() {
         guard let app, let mesh = app.mesh, publishing == nil,!fullScreen else { return }
+        guard !app.access.restricted,app.desktopIssue == nil else { error = "请恢复授权并解锁本机后再共享";return }
         reloadScreens()
         guard let target = targets.first(where:{ $0.id == recipient }),
               let screen = displays.first(where:{ $0.id == display }) else { error = "请选择接收设备和屏幕";return }
@@ -156,7 +208,10 @@ import BridgeCore
     func stopSharing(_ reason: String? = nil) {
         guard publishing != nil else { return }
         releaseHost()
-        publishing = nil;sending = false;zoomed = false;allowControl = false
+        if let response,let publishing,let reason {
+            app?.mesh?.sendAccess(.refused(.screen,response,TextSafety.label(reason,limit:128)),to:publishing)
+        }
+        publishing = nil;response = nil;sending = false;zoomed = false;allowControl = false
         out?.close();out = nil
         publisher?.stop();publisher = nil
         quartz.stop();indicator?.orderOut(nil);indicator = nil
@@ -167,13 +222,24 @@ import BridgeCore
     func join(_ id: String) {
         guard publishing == nil,available.contains(where:{ $0.id == id }),!joining.contains(id),
               let mesh = app?.mesh else { return }
-        error = nil;joining.insert(id);mesh.viewDisplay(id);updateState()
+        error = nil;joining.insert(id);updateState()
+        if invitations[id] != nil { mesh.viewDisplay(id);return }
+        guard let revision = app?.remoteAccess[id]?.revision,grants[id] != nil else { leave(id);return }
+        let token = UUID()
+        requests[id] = token
+        mesh.sendAccess(.request(.screen,revision,token),to:id)
+        DispatchQueue.main.asyncAfter(deadline:.now()+12) { [weak self] in
+            if let self,self.joining.contains(id),self.requests[id] == token {
+                self.leave(id);self.error = "该设备未能及时接入，请检查桌面状态后重试"
+            }
+        }
     }
     func joinAll() { for peer in available { join(peer.id) } }
 
     func leave(_ id:String) {
         if selected == id { focus(nil) }
         joining.remove(id)
+        if let key = requests.removeValue(forKey:id) { app?.mesh?.sendAccess(.cancel(.screen,key),to:id) }
         feeds.first { $0.id == id }?.link?.close()
         feeds.removeAll { $0.id == id }
         app?.mesh?.stopViewingDisplay(id)
@@ -192,7 +258,7 @@ import BridgeCore
     func offline(_ id:String) {
         if publishing == id { stopSharing("查看设备已断开") }
         if recipient == id { recipient = "" }
-        offers[id] = nil
+        invitations[id] = nil;grants[id] = nil;requests[id] = nil
         if joining.contains(id) || feeds.contains(where:{ $0.id == id }) { leave(id) }
     }
     func toggleFullScreen() {
@@ -279,12 +345,20 @@ import BridgeCore
 
     func event(_ event: WallEvent) {
         switch event {
-        case .offer(let id,let info):
-            offers[id] = info
-            if info == nil { joining.remove(id);updateState() }
+        case .offer(let id,let info,let token):
+            if let token {
+                guard requests[id] == token,joining.contains(id),grants[id] == info,info != nil else {
+                    app?.mesh?.sendAccess(.cancel(.screen,token),to:id)
+                    if requests[id] == token { leave(id);error = "目标显示器或权限有变化，请重新接入" }
+                    return
+                }
+                app?.mesh?.viewDisplay(id,request:token);return
+            }
+            invitations[id] = info
+            if info == nil { if joining.contains(id) { leave(id) } }
             else if let app { app.tell("\(app.displayName(id)) 邀请你在「监看大屏」查看屏幕") }
         case .connected(let link):
-            guard link.live else { link.close();joining.remove(link.peer);updateState();return }
+            guard link.live else { link.close();if link.viewer { leave(link.peer) } else if publishing == link.peer { stopSharing() };return }
             if link.viewer {
                 guard joining.remove(link.peer) != nil, offers[link.peer] == link.share,publishing == nil else { link.close();updateState();return }
                 feeds.append(WallFeed(link:link,name:app?.displayName(link.peer) ?? "Mac"))
@@ -324,8 +398,8 @@ import BridgeCore
             if out?.id == key { stopSharing("对方已停止查看，本次共享已结束") }
             if feeds.contains(where:{ $0.id == id && $0.link?.id == key }) { leave(id) }
         case .error(let id,let message):
-            joining.remove(id)
-            if publishing == id { stopSharing() }
+            if joining.contains(id) { leave(id) }
+            if publishing == id { stopSharing(message) }
             error = message;updateState()
         }
     }
@@ -346,7 +420,7 @@ import BridgeCore
             Image(systemName:"rectangle.inset.filled.and.person.filled").foregroundStyle(Color.orange)
             Text(title).lineLimit(1)
             Spacer(minLength:4)
-            Button("停止共享") { [weak self] in self?.stopSharing() }
+            Button("停止并暂停") { [weak self] in self?.interruptSharing("已停止共享并暂停该设备的桌面权限") }
                 .buttonStyle(.borderedProminent).tint(.red)
         }.font(.system(size:13,weight:.medium)).foregroundStyle(Color.white)
             .padding(.horizontal,14).frame(width:418,height:42).background(Color.black.opacity(0.90),in:Capsule())

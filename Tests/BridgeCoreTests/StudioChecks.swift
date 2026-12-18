@@ -3,6 +3,7 @@
 import Foundation
 
 struct WorkResults {
+    var access = [String:GrantMessage]()
     var input = InputTestState()
     var wall = WallTestState()
     var web = [WebPreview]()
@@ -17,6 +18,7 @@ struct WorkResults {
         switch event {
         case .wall(let event): wall.handle(event)
         case .roaming(let event): input.handle(event)
+        case .access(let id,let value):access[id] = value
         case .web(let previews): web = previews
         case .answer(let value): answers[value.id] = value
         case .engine(let id,let name): engines[id] = name

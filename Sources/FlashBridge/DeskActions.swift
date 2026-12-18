@@ -108,12 +108,20 @@ extension AppState {
         guard !inputs.isEmpty,!workers.isEmpty,let mesh else { tell("请先选择兼容的素材和处理设备");return }
         guard inputs.count + desk.activeJobs.count <= 500 else { tell("队列最多容纳 500 份素材",warning:true);return }
         let remote = workers.filter { $0 != localID }
-        if !remote.isEmpty {
+        let ask = remote.filter { !access.permits(.mediaDelivery,from:$0) }
+        if !ask.isEmpty {
             let alert = NSAlert()
             alert.messageText = "让所选设备分担这批任务？"
             alert.informativeText = "共 \(inputs.count) 份素材。麋鹿闪桥会将分配的原文件加密传至 \(remote.map(nameFor).joined(separator:"、"))。对方能读取分到的素材，请确认这些设备可信。"
+            alert.showsSuppressionButton = !access.restricted
+            alert.suppressionButton?.title = "记住这批设备，下次分发素材免确认"
             alert.addButton(withTitle:"开始处理");alert.addButton(withTitle:"取消")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let generation = accessGeneration
+            guard alert.runModal() == .alertFirstButtonReturn, generation == accessGeneration,
+                  remote.allSatisfy({ desk.permitted[$0]?.compute == true }) else { return }
+            if alert.suppressionButton?.state == .on {
+                for id in ask { setRight(.mediaDelivery,enabled:true,for:id) }
+            }
         }
         mesh.processMedia(inputs,recipe:option,workers:workers,destination:desk.output)
         if files == nil {let taken = Set(inputs);desk.staged.removeAll { taken.contains($0) } }

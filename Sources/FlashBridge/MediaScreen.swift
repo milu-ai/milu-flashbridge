@@ -109,7 +109,7 @@ private struct WorkerPicker:View {
                 Text("处理设备").font(.system(size:14,weight:.semibold))
                 Tag(title:"已选 \(app.availableWorkers.count) 台",color:.iris)
                 Spacer()
-                LinkButton("管理授权","arrow.right") { app.section = .control }
+                LinkButton("管理授权","arrow.right") { app.section = .access }
             }
             HStack {
                 Toggle("本机",isOn:$app.desk.localWorker)

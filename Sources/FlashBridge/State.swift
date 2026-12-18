@@ -17,6 +17,7 @@ enum SectionID: String, CaseIterable, Identifiable {
     case developer = "开发预览"
     case ports = "雷雳端口"
     case diagnostics = "连接诊断"
+    case access = "授权中心"
     case settings = "偏好设置"
 
     var id: Self { self }
@@ -34,6 +35,7 @@ enum SectionID: String, CaseIterable, Identifiable {
         case .developer: return "chevron.left.forwardslash.chevron.right"
         case .ports: return "bolt.horizontal.circle"
         case .diagnostics: return "waveform.path.ecg"
+        case .access: return "lock.shield"
         case .settings: return "gearshape"
         }
     }
@@ -41,10 +43,12 @@ enum SectionID: String, CaseIterable, Identifiable {
 
 enum Panel: Identifiable {
     case grant(String)
+    case networkAccess
     case guide, manual, code(NearbyMac), confirmForget(String), address, help, networkInfo
     var id: String {
         switch self {
         case .grant(let id): return "grant" + id
+        case .networkAccess: return "networkAccess"
         case .guide: return "guide"
         case .manual: return "manual"
         case .code(let peer): return peer.id
@@ -125,7 +129,7 @@ enum NetworkState: Equatable {
     @Published var plan: RoutePlan?
     @Published var grants = [String: Int]()
     @Published var guests = Set<String>()
-    @Published var excluded = Set<String>()
+    var networkRetryAfter = Date.distantPast
     @Published var probe: String?
     @Published var probing = false
     @Published var diagnosticRunning = false
@@ -140,7 +144,23 @@ enum NetworkState: Equatable {
     @Published var localID = ""
     @Published var menuVisible: Bool
     @Published var theme: String
-    @Published var autoAcceptFiles: Bool
+    @Published var access = AccessBook(owner:"")
+    @Published var remoteAccess = [String:AccessSummary]()
+    @Published var helperReady = false
+    @Published var helperStarting = false
+    @Published var keepAvailable = false
+    @Published var autoNetworkPaused = false
+    var lastSentAccess = [String:AccessSummary]()
+    var accessReady = Set<String>()
+    var nextAccessRefresh = Date.distantPast
+    var pendingWorkstation = [String:String]()
+    var locked = false
+    var consoleInactive = false
+    var displayAsleep = false
+    var accessObservers = [(NotificationCenter,NSObjectProtocol)]()
+    var accessGeneration = UUID()
+    var meshGeneration = UUID()
+    var lastRemoteRequest = [String:Date]()
     @Published var startupIssue: String?
     @Published var loadingHardware = true
 
@@ -149,6 +169,8 @@ enum NetworkState: Equatable {
     var mesh: MeshNode?
     var router: RouteSession?
     var sessionID = UUID()
+    var routeGeneration = UUID()
+    var networkAutomatic = false
     var leaseSent = Set<String>()
     var probeID = UUID()
     var lastNetworkError: String?
@@ -173,12 +195,12 @@ enum NetworkState: Equatable {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["awake":true, "autoDiscover":true, "menuVisible":true, "theme":"system", "autoAcceptFiles":false])
+        defaults.register(defaults: ["awake":true, "autoDiscover":true, "menuVisible":true, "theme":"system"])
         awake = defaults.bool(forKey:"awake")
         autoDiscover = defaults.bool(forKey:"autoDiscover")
         menuVisible = defaults.bool(forKey:"menuVisible")
         theme = defaults.string(forKey:"theme") ?? "system"
-        autoAcceptFiles = defaults.bool(forKey:"autoAcceptFiles")
+        keepAvailable = defaults.bool(forKey:"keepAvailable.v1")
         machineName = TextSafety.label(defaults.string(forKey:"machineName") ?? Host.current().localizedName ?? "我的 Mac")
         trusted = defaults.dictionary(forKey:"trusted.v1") as? [String:String] ?? [:]
         receiveDirectory = defaults.url(forKey:"inbox") ??
@@ -192,7 +214,7 @@ enum NetworkState: Equatable {
     var fileOffers: [TransferInfo] { transfers.filter { $0.incoming && $0.status == .waiting } }
     var activeTransfers: [TransferInfo] { transfers.filter { !$0.status.finished } }
     var currentRate: Rates { traffic.last ?? Rates() }
-    var canStart: Bool { !paired.isEmpty && machine.canHost && machine.bridge?.ready == true }
+    var canStart: Bool { !access.restricted && !helperStarting && !paired.isEmpty && machine.canHost && machine.bridge?.ready == true }
     var sending: Bool {
         pendingArchives > 0 || activeTransfers.contains { [.active,.queued,.verifying].contains($0.status) } || desk.busy
     }
@@ -225,6 +247,7 @@ enum NetworkState: Equatable {
             let dir = try FileManager.default.url(for:.applicationSupportDirectory, in:.userDomainMask, appropriateFor:nil, create:true)
             let key = try Identity.load(directory:dir.appendingPathComponent("cn.flashbridge.desktop", isDirectory:true))
             localID = key.deviceID; identity = key
+            restoreAccess();watchConsole()
             setupMesh()
             record("本机身份已就绪")
         } catch { startupIssue = error.localizedDescription; tell("本机身份无法读取 · " + error.localizedDescription, warning:true) }
@@ -254,9 +277,13 @@ enum NetworkState: Equatable {
 
     private func setupMesh() {
         guard let identity else { return }
+        meshGeneration = UUID()
+        let generation = meshGeneration
         mesh?.shutdown()
+        for id in previousIDs { accessOffline(id);clearDeskSession(id);roamer.offline(id);wall.offline(id) }
+        previousIDs = [];peers = [];address = nil
         mesh = MeshNode(identity:identity, name:machineName, model:model, trusted:Set(trusted.keys)) { [weak self] event in
-            DispatchQueue.main.async { self?.handle(event) }
+            DispatchQueue.main.async { if self?.meshGeneration == generation { self?.handle(event) } }
         }
         applyAccess()
         mesh?.localEngine(desk.language)
@@ -265,7 +292,7 @@ enum NetworkState: Equatable {
 
     func refreshMachine() {
         guard !monitorPending, !isAsleep, !isLeaving else { return }
-        refreshDesk()
+        refreshDesk();refreshAccess()
         monitorPending = true
         sampler.async { [weak self] in
             let sample = Hardware.snapshot()
@@ -305,6 +332,7 @@ enum NetworkState: Equatable {
                 if !paused { record("雷雳链路已断开") }
             }
         }
+        resumeNetworkIfNeeded()
     }
 
     func refreshPorts() {
@@ -350,7 +378,7 @@ enum NetworkState: Equatable {
     func savePreferences() {
         defaults.set(menuVisible,forKey:"menuVisible")
         defaults.set(awake,forKey:"awake"); defaults.set(autoDiscover,forKey:"autoDiscover")
-        defaults.set(autoAcceptFiles,forKey:"autoAcceptFiles")
+        defaults.set(keepAvailable,forKey:"keepAvailable.v1")
         defaults.set(theme,forKey:"theme")
         updatePower(); refreshMachine()
     }
@@ -362,7 +390,7 @@ enum NetworkState: Equatable {
         } catch { tell("请先将麋鹿闪桥放入「应用程序」再设置登录启动 · " + error.localizedDescription, warning:true) }
     }
     func updatePower() {
-        let needed = (wall.active || roamer.running || !desk.awakeUntil.isEmpty || (awake && (sending || state != .off))) && !isLeaving
+        let needed = ((keepAvailable && !paused && !access.restricted && !access.grants.isEmpty) || wall.active || roamer.running || !desk.awakeUntil.isEmpty || (awake && (sending || state != .off))) && !isLeaving
         if needed && powerAssertion == nil {
             powerAssertion = ProcessInfo.processInfo.beginActivity(options:[.idleSystemSleepDisabled, .userInitiatedAllowingIdleSystemSleep],
                                                                   reason:"麋鹿闪桥正在运行任务、保持唤醒或共享网络")
@@ -385,7 +413,8 @@ enum NetworkState: Equatable {
     }
     func shutdown() {
         isLeaving = true; ticker?.invalidate();wall.close();roamer.close()
-        endNetwork()
+        endNetwork(terminate:true)
+        for (center,token) in accessObservers { center.removeObserver(token) };accessObservers.removeAll()
         mesh?.shutdown(); updatePower()
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         for folder in archives.values { try? FileManager.default.removeItem(at:folder) }
@@ -402,7 +431,7 @@ enum NetworkState: Equatable {
             for id in previousIDs.subtracting(ready) {
                 record("已断开与 \(displayName(id)) 的连接")
                 peerGone(id)
-                clearDeskSession(id)
+                clearDeskSession(id);accessOffline(id)
                 roamer.offline(id)
                 wall.offline(id)
             }
@@ -412,14 +441,20 @@ enum NetworkState: Equatable {
             if let source = state.hostID, !list.contains(where: { $0.id == source && $0.ready && $0.sharingInternet }) {
                 endNetwork()
             }
+            let added = ready.subtracting(previousIDs)
             previousIDs = ready; peers = list
+            pendingWorkstation = pendingWorkstation.filter { id,code in list.contains { $0.id == id && $0.verificationCode == code && !$0.ready } }
+            for id in added { accessOnline(id) }
+            resumeNetworkIfNeeded()
             if !ready.contains(selection) { selection = paired.first?.id ?? "" }
             if case .code(let old) = panel, !pending.contains(where: { $0.id == old.id && $0.verificationCode == old.verificationCode }) { panel = nil }
         case .trusted(let id, let name):
             trusted[id] = name; defaults.set(trusted, forKey:"trusted.v1")
-            tell("已与 \(name) 配对")
+            if let code = pendingWorkstation.removeValue(forKey:id), peers.contains(where:{ $0.id == id && $0.verificationCode == code }) {
+                enableWorkstation(id)
+            } else { tell("已与 \(name) 配对") }
         case .forgotten(let id):
-            revokeAll(id)
+            forgetAccess(id)
             roamer.remove(id)
             wall.offline(id)
             trusted[id] = nil; defaults.set(trusted, forKey:"trusted.v1")
@@ -444,7 +479,7 @@ enum NetworkState: Equatable {
         case .joined(let id):
             if grants[id] != nil { guests.insert(id); record("\(displayName(id)) 已接入网络") }
         case .denied(let id, let reason):
-            if state.hostID == id { endNetwork(); tell(reason, warning:true) }
+            if state.hostID == id { autoNetworkPaused = true;endNetwork(); tell(reason, warning:true) }
         case .notice(let text): tell(text, warning:true)
         }
         let count = fileOffers.count + pending.filter { !$0.confirmedHere }.count

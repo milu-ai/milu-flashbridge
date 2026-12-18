@@ -97,23 +97,6 @@ extension AppState {
         desk.storage = defaults.url(forKey:"storage.v2") ?? desk.storage
         desk.destination = defaults.url(forKey:"destination.v2")
     }
-    func applyAccess() { mesh?.configureAccess(desk.granted,backupRoot:desk.storage) }
-
-    func authorize(_ id:String,_ permission:PeerAccess) {
-        guard trusted[id] != nil else { return }
-        desk.granted[id] = permission.enabled ? permission : nil
-        saveSetting("access.v2",desk.granted)
-        if !permission.manage { desk.awakeUntil[id] = nil; updatePower() }
-        applyAccess()
-        nextReport = .distantPast
-    }
-    func revokeAll(_ id:String) {
-        authorize(id,.init())
-        clearDeskSession(id)
-        desk.plans.removeAll { $0.device == id }; saveSetting("plans.v2",desk.plans)
-        desk.answers.removeAll { $0.peerID == id }
-        if case .grant(let device) = panel, device == id { panel = nil }
-    }
     func clearDeskSession(_ id:String) {
         desk.permitted[id] = nil; desk.engines[id] = nil
         desk.awakeUntil[id] = nil; desk.workers.remove(id)
@@ -180,9 +163,11 @@ extension AppState {
 
     func handleWork(_ event:WorkEvent) {
         switch event {
+        case .access(let id,let message): handleAccess(message,from:id);return
         case .wall(let event):wall.event(event);return
         case .roaming(let event):roamer.event(event);return
         case .permission(let id,let access):
+            guard self.access.relinquishing[id] == nil else { return }
             let before = desk.permitted[id]
             desk.permitted[id] = access
             if !access.compute { desk.workers.remove(id) }
@@ -191,7 +176,7 @@ extension AppState {
                     runPlan(plan)
                 }
             }
-        case .report(let id,let report): updateReport(id,report)
+        case .report(let id,let report): if access.relinquishing[id] == nil { updateReport(id,report) }
         case .action(let id,let action): performManagement(action,requester:id)
         case .actionReply(let id,let reply): tell("\(displayName(id)) · \(reply)")
         case .job(let item):
@@ -206,7 +191,7 @@ extension AppState {
             }
         case .snapshot(let item): receiveSnapshot(item)
         case .web(let values): desk.web = values
-        case .engine(let id,let value): desk.engines[id] = value
+        case .engine(let id,let value): if access.relinquishing[id] == nil { desk.engines[id] = value }
         case .answer(let answer):
             if let i = desk.answers.firstIndex(where:{ $0.id == answer.id }) { desk.answers[i] = answer }
             else { desk.answers.insert(answer,at:0) }

@@ -44,6 +44,7 @@ private struct WorkspaceView: View {
                         case .developer: DeveloperScreen()
                         case .ports: PortsScreen()
                         case .diagnostics: Diagnostics()
+                        case .access: AccessScreen()
                         case .settings: Preferences()
                         }
                     }.padding(.horizontal,28).padding(.bottom,26).padding(.top,2)
@@ -128,6 +129,7 @@ private struct Sidebar: View {
                         }.foregroundStyle(Color.sea).font(.system(size:12.5,weight:.medium)).padding(11)
                     }.buttonStyle(Tap())
                 }
+                row(.access)
                 row(.settings)
             }.padding(.horizontal,12)
             Hairline().padding(.horizontal,20).padding(.vertical,8)

@@ -26,7 +26,7 @@ extension AppState {
         picker.title = "发送到 \(displayName(id))"; picker.prompt = "发送"
         picker.canChooseDirectories = true; picker.canChooseFiles = true
         picker.allowsMultipleSelection = true
-        picker.message = "文件夹将临时压缩成 ZIP。对方确认后开始传输。"
+        picker.message = "文件夹会先压缩成 ZIP。已授权的收件设备会自动接收。"
         picker.begin { [weak self] result in
             if result == .OK { self?.sendFiles(picker.urls,to:id) }
         }
@@ -97,7 +97,7 @@ extension AppState {
         else {
             transfers.insert(item,at:0)
             if item.incoming && item.status == .waiting && !item.test {
-                if autoAcceptFiles && paired.contains(where: { $0.id == item.peerID }) {
+                if accessReady.contains(item.peerID) && access.permits(.receive,from:item.peerID) && paired.contains(where: { $0.id == item.peerID }) {
                     mesh?.accept(item.id,directory:receiveDirectory)
                 } else {
                     tell("\(displayName(item.peerID)) 发来文件，请在传输中心确认")

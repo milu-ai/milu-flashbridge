@@ -4,7 +4,13 @@ import BridgeCore
 import Darwin
 
 extension AppState {
-    func startHost() {
+    func startHost(automatic:Bool = false) {
+        guard !access.restricted,!helperStarting,!paused else { return }
+        guard !internetPeers.isDisjoint(with:paired.map(\.id)) else {
+            if !automatic { section = .internet;panel = .networkAccess }
+            return
+        }
+        if !automatic { autoNetworkPaused = false }
         guard state == .off, let bridge = machine.bridge, bridge.ready, !paired.isEmpty else {
             tell("请先接线并与另一台 Mac 配对",warning:true); return
         }
@@ -20,11 +26,12 @@ extension AppState {
         }
         let plan = RoutePlan(bridge:bridge.name, upstream:output,
                              lease:.init(network:number,slot:2,dns:Array(dns.prefix(3))))
-        beginSession(plan, phase:.starting)
+        beginSession(plan,phase:.starting,automatic:automatic)
     }
 
-    func connectInternet(_ id: String? = nil) {
-        guard state == .off else { return }
+    func connectInternet(_ id:String? = nil,automatic:Bool = false) {
+        guard state == .off,!paused,!access.restricted,!helperStarting else { return }
+        if !automatic { autoNetworkPaused = false }
         guard let host = availableHosts.first(where: { $0.id == (id ?? availableHosts.first?.id) }) else {
             section = .internet
             tell("请先在已联网的 Mac 上点「共享本机网络」"); return
@@ -33,44 +40,91 @@ extension AppState {
             section = .internet; tell("有多个可用出口，请选择其中一台"); return
         }
         guard !machine.hasVPN else { tell("检测到 VPN 正在接管默认路由，已保留原网络",warning:true); return }
+        let request = UUID();sessionID = request;networkAutomatic = automatic
         state = .asking(host.id)
         mesh?.requestInternet(host.id)
         record("正在申请 \(host.name) 的网络")
         DispatchQueue.main.asyncAfter(deadline:.now() + 12) { [weak self] in
-            guard let self, self.state == .asking(host.id) else { return }
-            self.endNetwork(); self.tell("对方未分配地址，请检查主机上的共享状态",warning:true)
+            guard let self,self.sessionID == request,self.state == .asking(host.id) else { return }
+            self.autoNetworkPaused = true;self.endNetwork(); self.tell("对方未分配地址，请检查主机上的共享状态",warning:true)
         }
     }
 
     func useLease(_ lease: InternetLease, host id: String) {
         guard state == .asking(id), let bridge = machine.bridge, lease.valid else { return }
-        beginSession(.init(bridge:bridge.name,upstream:nil,lease:lease), phase:.applying(id))
+        if networkAutomatic && (access.gateway != id || !helperReady || autoNetworkPaused) { endNetwork();return }
+        beginSession(.init(bridge:bridge.name,upstream:nil,lease:lease),phase:.applying(id),automatic:networkAutomatic)
     }
 
-    private func beginSession(_ next: RoutePlan, phase: NetworkState) {
+    func setAutoNetwork(host:Bool,gateway:String?) {
+        guard mayGrant,!access.restricted,(!host || !internetPeers.isEmpty),
+              gateway == nil || trusted[gateway!] != nil else { return }
+        access.autoHost = host
+        access.gateway = host ? nil:gateway
+        if host || gateway != nil { access.reuseHelper = true }
+        saveAccess();autoNetworkPaused = false
+        if networkAutomatic && ((state.hostID != nil && state.hostID != gateway) || (state == .starting && !host)) { endNetwork() }
+        resumeNetworkIfNeeded()
+    }
+    func resumeNetworkIfNeeded() {
+        guard state == .off,!paused,!access.restricted,!autoNetworkPaused,
+              access.reuseHelper,helperReady,router != nil,!helperStarting,
+              !machine.hasVPN,machine.bridge?.ready == true,Date() > networkRetryAfter else { return }
+        if let id = access.gateway {
+            guard trusted[id] != nil,availableHosts.contains(where:{ $0.id == id }),
+                  access.relinquishing[id] == nil else { return }
+            networkRetryAfter = Date().addingTimeInterval(5)
+            connectInternet(id,automatic:true)
+        } else if access.autoHost,canStart,!internetPeers.isDisjoint(with:paired.map(\.id)),
+                  !machine.dns.isEmpty {
+            networkRetryAfter = Date().addingTimeInterval(10)
+            startHost(automatic:true)
+        }
+    }
+    func prepareHelper() {
+        guard mayGrant,!access.restricted,router == nil,state == .off else { return }
+        access.reuseHelper = true;saveAccess()
+        helperStarting = true;lastNetworkError = nil
+        makeRouter().prepare()
+    }
+    func disableHelper() {
+        access.autoHost = false;access.gateway = nil;access.reuseHelper = false
+        saveAccess()
+        endNetwork(terminate:true)
+    }
+    private func makeRouter() -> RouteSession {
         let generation = UUID()
-        sessionID = generation
-        plan = next; state = phase; probe = nil; lastNetworkError = nil
+        routeGeneration = generation
         #if SEALED_ROUTE
         let seal = NetworkHelperSeal.sha256
         #else
         let seal = ""
         #endif
-        let session = RouteSession(expectedDigest:seal) { [weak self] event in
+        let session = RouteSession(expectedDigest:seal,reusable:access.reuseHelper) { [weak self] event in
             DispatchQueue.main.async {
-                guard let self, self.sessionID == generation else { return }
+                guard let self,self.routeGeneration == generation else { return }
                 self.routeEvent(event)
             }
         }
         router = session
-        updatePower(); session.start(next)
+        return session
+    }
+    private func beginSession(_ next:RoutePlan,phase:NetworkState,automatic:Bool) {
+        guard !automatic || (router != nil && helperReady) else { endNetwork();return }
+        sessionID = UUID();networkAutomatic = automatic
+        plan = next;state = phase;probe = nil;lastNetworkError = nil
+        let session = router ?? makeRouter()
+        updatePower();session.start(next,allowPrompt:!automatic)
     }
 
     private func routeEvent(_ event: RouteSession.Event) {
         switch event {
         case .ready:
+            guard state != .stopping else { return }
+            helperReady = access.reuseHelper
             if state == .starting {
-                state = .sharing; mesh?.advertiseInternet(true); tell("已开启共享，配对的 Mac 可以一键上网")
+                guard !internetPeers.isEmpty else { endNetwork();return }
+                state = .sharing; mesh?.advertiseInternet(true,to:internetPeers.intersection(accessReady)); tell("已开启共享，获授权的 Mac 可以一键上网")
             } else if case .applying(let id) = state {
                 state = .using(id); mesh?.joinComplete(id)
                 tell("已接入 \(displayName(id))，可检查外网连通性")
@@ -82,7 +136,18 @@ extension AppState {
                 let lease = InternetLease(network:plan.lease.network,slot:slot,dns:plan.lease.dns)
                 mesh?.grantInternet(lease, to:id)
             }
+        case .standby(let issue):
+            let wasPreparing = helperStarting
+            helperStarting = false;helperReady = true
+            releaseConnections()
+            state = .off;plan = nil;updatePower()
+            if let issue {
+                lastNetworkError = issue;networkRetryAfter = Date().addingTimeInterval(10)
+                tell(issue+" · 已恢复网络，助手待命",warning:true)
+            } else if wasPreparing { tell("助手已就绪，本次运行可重复使用") }
+            else { record("已恢复网络，助手待命") }
         case .stopped(let error):
+            helperReady = false;helperStarting = false
             releaseConnections()
             state = .off; router = nil; plan = nil; updatePower()
             if let error {
@@ -92,7 +157,7 @@ extension AppState {
     }
 
     func allocate(_ id: String) {
-        guard state == .sharing, paired.contains(where:{ $0.id == id }), !excluded.contains(id) else {
+        guard state == .sharing,accessReady.contains(id),paired.contains(where:{ $0.id == id }), access.permits(.internet,from:id) else {
             mesh?.denyInternet(id,reason:"主机暂未允许本机使用网络"); return
         }
         if let slot = grants[id], let plan, leaseSent.contains(id) {
@@ -116,11 +181,6 @@ extension AppState {
         router?.update(slots:Set(grants.values))
         record("已收回 \(displayName(id)) 的共享地址")
     }
-    func revoke(_ id: String) {
-        excluded.insert(id)
-        mesh?.denyInternet(id,reason:"主机已停止向本机共享网络")
-        release(id)
-    }
     func peerGone(_ id: String) {
         if state.hostID == id { endNetwork() }
         else if state == .sharing { release(id) }
@@ -128,16 +188,23 @@ extension AppState {
     private func releaseConnections() {
         if let host = state.hostID { mesh?.leaveInternet(host) }
         mesh?.advertiseInternet(false)
-        grants.removeAll(); guests.removeAll(); leaseSent.removeAll(); excluded.removeAll()
+        grants.removeAll(); guests.removeAll(); leaseSent.removeAll()
         probeID = UUID(); probe = nil; probing = false
     }
 
-    func endNetwork() {
-        guard state != .off, state != .stopping else { return }
+    func disconnectManually() {
+        autoNetworkPaused = access.autoHost || access.gateway != nil
+        endNetwork()
+    }
+    func endNetwork(terminate:Bool = false) {
+        guard state != .off && state != .stopping || terminate && router != nil else { return }
+        sessionID = UUID();networkRetryAfter = Date().addingTimeInterval(3)
         releaseConnections()
         if let router {
-            state = .stopping; router.stop()
-        } else { state = .off; plan = nil; updatePower() }
+            state = .stopping
+            if !terminate && access.reuseHelper { router.standby() }
+            else { router.stop() }
+        } else { state = .off;plan = nil;updatePower() }
     }
 
     func probeInternet() {

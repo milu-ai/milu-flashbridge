@@ -199,12 +199,15 @@ do {
     try basic(temp)
     try routeTests()
     #if DEBUG
+    try accessChecks(temp)
+    try standbyChecks()
     try controlChannelTests()
     try TestCluster(temp).run()
     #endif
     if CommandLine.arguments.contains("--loopback") {
         #if DEBUG
         try testManyDisplays()
+        try testGrantTransport()
         #endif
         for index in 1...3 {
             let dir = temp.appendingPathComponent("run-\(index)")

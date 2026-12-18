@@ -10,7 +10,7 @@ struct InputTestState {
     var denied = Set<String>()
     mutating func handle(_ event:RoamEvent) {
         switch event {
-        case .offered(let id,let displays):screens[id] = displays
+        case .offered(let id,let displays,_):screens[id] = displays
         case .connected(let link):links[link.peer] = link
         case .closed(let peer,let key):if links[peer]?.id == key { links[peer] = nil }
         case .unavailable(let peer,_):denied.insert(peer)

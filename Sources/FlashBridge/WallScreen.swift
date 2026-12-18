@@ -9,7 +9,7 @@ struct WallStatus: View {
         if wall.publishing != nil {
             Action("停止共享屏幕","stop.circle",.destructive) { wall.stopSharing() }
         } else if app.section != .wall && (!wall.feeds.isEmpty || !wall.available.isEmpty) {
-            Action(wall.feeds.isEmpty ? "有屏幕邀请" : "正在监看 \(wall.feeds.count) 台","rectangle.split.2x2",.soft) {
+            Action(wall.feeds.isEmpty ? "可接入 \(wall.available.count) 台" : "正在监看 \(wall.feeds.count) 台","rectangle.split.2x2",.soft) {
                 wall.sharingTab = false;app.section = .wall
             }
         }
@@ -34,7 +34,7 @@ struct WallScreen: View {
                 }
                 Spacer()
                 if wall.sharingTab {
-                    Tag(title:wall.sending ? "已连接" : "仅限本次会话",color:wall.sending ? .sea:.accentInk)
+                    Tag(title:wall.onDemand ? "按长期授权接入" : wall.sending ? "已连接" : "仅限本次会话",color:wall.sending ? .sea:.accentInk)
                 } else {
                     if !wall.available.isEmpty {
                         Action("全部接入","plus",.primary) { wall.joinAll() }.disabled(!wall.joining.isEmpty)
@@ -66,6 +66,7 @@ struct WallScreen: View {
                                         Text("\(peer.fingerprint)  ·  \(String(share.display.width)) × \(String(share.display.height))").font(.caption).foregroundStyle(Color.muted)
                                     }
                                     Spacer()
+                                    if wall.remembered(peer.id) { Tag(title:"已授权",color:.iris) }
                                     Tag(title:share.canControl ? "可控制" : "仅查看",color:share.canControl ? .sea:.accentInk)
                                     if wall.joining.contains(peer.id) {
                                         Action("取消连接",nil,.normal) { wall.leave(peer.id) }
@@ -77,6 +78,13 @@ struct WallScreen: View {
                         }
                     }
                 } else if wall.feeds.isEmpty { emptyWall }
+                ForEach(wall.targets) { peer in
+                    if let issue = app.remoteAccess[peer.id]?.unavailable {
+                        Hint(text:peer.name+" · "+issue,color:.ochre)
+                    } else if app.remoteAccess[peer.id]?.paused == true {
+                        Hint(text:peer.name+" · 对方已暂停授权",color:.ochre)
+                    }
+                }
             }
         }
         .onAppear { wall.reloadScreens() }
@@ -92,7 +100,7 @@ struct WallScreen: View {
                     }
                 }.padding(.bottom,5)
                 Text("在这里同时查看多台 Mac").font(.system(size:19,weight:.semibold))
-                Text("先在要查看的 Mac 上打开「监看大屏 → 共享本机屏幕」，\n选择这台 Mac 并开始共享。收到邀请后可单独接入或全部接入。")
+                Text("在工作机的「授权中心」将这台 Mac 设为主控。\n授权一次后即可按需接入，也可让对方发起临时共享。")
                     .multilineTextAlignment(.center).lineSpacing(4).foregroundStyle(Color.muted)
                 if wall.targets.isEmpty {
                     Action("查看配对设备","arrow.right",.soft) { app.section = .overview }
@@ -154,9 +162,10 @@ struct WallScreen: View {
                     if wall.allowControl { LinkButton("辅助功能","arrow.up.right") { open("Accessibility") } }
                     Spacer()
                     Action("开始共享","rectangle.inset.filled.and.person.filled",.primary) { wall.share() }
-                        .disabled(!wall.targets.contains { $0.id == wall.recipient } || wall.displays.isEmpty)
+                        .disabled(!wall.targets.contains { $0.id == wall.recipient } || wall.displays.isEmpty || app.access.restricted)
                 }
             }
+            if wall.publishing == nil { LinkButton("设置长期授权，允许对方按需接入","lock.shield") { app.section = .access } }
             Hint(text:"接入后才开始传输。应用不采集声音或保存录像。对方停止查看、断线、锁屏或睡眠都会结束共享。",icon:"lock.shield")
         }
     }

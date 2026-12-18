@@ -9,11 +9,13 @@
 ```bash
 Scripts/check.sh
 Scripts/check.sh --loopback
+Scripts/check-access.sh
 Scripts/build.sh
 open dist/麋鹿闪桥.app
 ```
 
 - `Scripts/check.sh` 编译并运行 BridgeChecks。使用临时文件、套接字对、合成键鼠消息和模拟路由系统。检查网络计划时不启用真实 IP 转发。
+- `Scripts/check-access.sh` 用应用的 Swift 控制器和独立偏好域运行三设备授权测试。模拟锁屏，不调用录屏、真实键鼠注入或管理员授权。请在登录的 macOS 图形会话中运行。
 - `--loopback` 增加八路合成屏幕检查以及三轮 IPv6 本机 TCP 集成检查，涵盖键鼠独立通道、并发传输、临时 HTTP 入口和模型服务模拟。会用系统框架处理程序生成的图片、音频和视频。需允许本机监听端口，不会把测试按键注入桌面。
 - 大屏测试只使用合成图像。预览中的四个示例桌面由 `WallExamples.swift` 绘制，只编入调试版。真实屏幕录制与控制应在有明确授权的测试设备上按[验收清单](Docs/Validation.md)进行。
 - `Scripts/build.sh` 编译两个架构，先合并并本地签名网络助手，将助手摘要嵌入主程序，再签名整个 App。单独运行 SwiftPM 的调试主程序不具备发布版的助手校验信息。验证真实网络功能请使用完整构建。

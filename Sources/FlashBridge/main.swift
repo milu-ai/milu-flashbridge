@@ -96,7 +96,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     @objc private func inbox() { state.openInbox() }
     @objc private func toggleNetworking() {
         show(); state.section = .internet
-        if state.state != .off { state.endNetwork() }
+        if state.state != .off { state.disconnectManually() }
         else if !state.availableHosts.isEmpty { state.connectInternet() }
         else if state.canStart { state.startHost() }
     }
@@ -128,7 +128,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         if activity > 0 { menu.addItem(withTitle:"\(activity) 项协作任务进行中",action:nil,keyEquivalent:"") }
         if state.roamer.running { add(menu,"立即停止键鼠漫游",#selector(stopPointer)) }
         if state.wall.publishing != nil { add(menu,"停止共享屏幕",#selector(stopDisplay)) }
-        for page in [SectionID.roam,.wall,.control,.backup,.studio,.ai,.developer] {
+        for page in [SectionID.roam,.wall,.control,.access,.backup,.studio,.ai,.developer] {
             guard let index = SectionID.allCases.firstIndex(of:page) else { continue }
             let item = add(menu,page.rawValue,#selector(gotoPage(_:)))
             item.tag = index
@@ -198,6 +198,11 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             previews.append(peer)
         }
         state.mesh = previews[0];state.localID = keys[0].deviceID
+        state.access = AccessBook(owner:state.localID)
+        var policy = DeviceAccess()
+        policy.rights = DeviceRight.workstation
+        state.access.save(policy,for:keys[1].deviceID)
+        state.locked = true
         for i in 1...2 {
             let display = RoamDisplay(id:UInt32(i),width:i == 1 ? 1728:1920,height:i == 1 ? 1117:1080,main:true)
             state.roamer.event(.offered(keys[i].deviceID,[display]))
@@ -217,6 +222,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     private func review(_ folder: URL) {
         NSApp.appearance = NSAppearance(named:.aqua)
         state.wall.attach(to:state)
+        print("图形登录会话检查",state.desktopIssue == nil)
         state.loadingHardware = false
         state.machine = Hardware.snapshot(); state.ports = (try? Hardware.ports()) ?? []
         state.machineName = "我的 Mac"
@@ -228,7 +234,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         window.orderBack(nil)
         do { try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true) }
         catch { print(error); exit(3) }
-        var cases = SectionID.allCases.map { ($0,false,false) } + [(.overview,true,false),(.overview,false,true),(.internet,false,true),(.transfer,false,true),(.ports,false,true),(.roam,false,true),(.wall,false,true),(.control,false,true),(.studio,false,true),(.backup,false,true),(.ai,false,true),(.developer,false,true),(.control,true,false),(.studio,true,false),(.ai,true,false),(.roam,true,false),(.wall,true,false)]
+        var cases = SectionID.allCases.map { ($0,false,false) } + [(.overview,true,false),(.overview,false,true),(.access,false,true),(.access,true,false),(.internet,false,true),(.transfer,false,true),(.ports,false,true),(.roam,false,true),(.wall,false,true),(.control,false,true),(.studio,false,true),(.backup,false,true),(.ai,false,true),(.developer,false,true),(.control,true,false),(.studio,true,false),(.ai,true,false),(.roam,true,false),(.wall,true,false)]
         var wallModes = ["share","grid","full","focus"]
         func next() {
             if cases.isEmpty,wallModes.isEmpty { exit(0) }

@@ -12,7 +12,7 @@ struct WallTestState {
     var failures = Set<String>()
     mutating func handle(_ event:WallEvent) {
         switch event {
-        case .offer(let peer,let share): offers[peer] = share
+        case .offer(let peer,let share,_): offers[peer] = share
         case .connected(let link): links[link.peer] = link
         case .error(let id,_): failures.insert(id)
         case .closed(let peer,let key):

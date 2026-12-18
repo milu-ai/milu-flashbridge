@@ -12,6 +12,7 @@ public struct NearbyMac: Identifiable, Equatable {
     public var advanced: Bool = false
     public var inputCapable: Bool = false
     public var wallCapable: Bool = false
+    public var accessCapable: Bool = false
     public var sharingInternet: Bool = false
     public var latency: Double?
     public var ready: Bool { confirmedHere && confirmedThere }
@@ -83,12 +84,15 @@ public final class MeshNode: @unchecked Sendable {
     private var cooldown: [String: Date] = [:]
     private var lastError: (String, Date)?
     private var advertising = false
+    private var internetPeers: Set<String>?
+    private func offersInternet(to id:String) -> Bool { advertising && (internetPeers?.contains(id) ?? true) }
     private var loopback = false
     private var autoDiscover = true
     var peers: [String: Peer] = [:]
     var flows: [UUID: Transfer] = [:]
     let work = WorkState()
     var managed = [UUID:FilePromise]()
+    var pendingShares = [String:UUID]()
     var offeredFolders = [String:ReadOnlyFolder]()
     var visibleFolders = [String:FolderPage]()
     var downloads = [UUID:DownloadRequest]()
@@ -240,7 +244,7 @@ public final class MeshNode: @unchecked Sendable {
         let token = UUID()
         if let id { awaitingIdentity.insert(id) }
         negotiating[token] = socket
-        let hello = Control(.intro, text: name, details: [model, "FB2", Self.roamProtocol, Self.wallProtocol])
+        let hello = Control(.intro, text: name, details: [model, "FB2", Self.roamProtocol, Self.wallProtocol, Self.accessProtocol])
         let current = generation
         DispatchQueue.global(qos: .userInitiated).async { [weak self, identity] in
             do {
@@ -263,7 +267,7 @@ public final class MeshNode: @unchecked Sendable {
                     guard let self, self.generation == current else { return nil }
                     self.negotiating.removeValue(forKey: token)
                     if let id { self.awaitingIdentity.remove(id) }
-                    return self.add(session: session, host: remote.host, name: name, model: intro.details?.first ?? "Mac", advanced: intro.details?.dropFirst().contains("FB2") == true, input: intro.details?.dropFirst().contains(Self.roamProtocol) == true, screen: intro.details?.dropFirst().contains(Self.wallProtocol) == true)
+                    return self.add(session: session, host: remote.host, name: name, model: intro.details?.first ?? "Mac", advanced: intro.details?.dropFirst().contains("FB2") == true, input: intro.details?.dropFirst().contains(Self.roamProtocol) == true, screen: intro.details?.dropFirst().contains(Self.wallProtocol) == true, access:intro.details?.dropFirst().contains(Self.accessProtocol) == true)
                 }) else { session.close(); return }
                 self?.readLoop(peer)
             } catch {
@@ -278,7 +282,7 @@ public final class MeshNode: @unchecked Sendable {
         }
     }
 
-    private func add(session: SecureSession, host: String, name: String, model: String, advanced: Bool, input:Bool, screen:Bool) -> Peer? {
+    private func add(session: SecureSession, host: String, name: String, model: String, advanced: Bool, input:Bool, screen:Bool, access:Bool) -> Peer? {
         let id = session.peerID
         guard cooldown[id] == nil, peers[id] != nil || peers.count < 8 else { return nil }
         if let existing = peers[id] {
@@ -291,6 +295,7 @@ public final class MeshNode: @unchecked Sendable {
                         model: TextSafety.label(model), host: host, trusted: trusted.contains(id))
         peer.info.advanced = advanced;peer.info.inputCapable = advanced && input
         peer.info.wallCapable = advanced && screen
+        peer.info.accessCapable = advanced && access
         peers[id] = peer
         if peer.info.confirmedHere { peer.send(Control(.paired)) }
         publish()
@@ -344,7 +349,7 @@ public final class MeshNode: @unchecked Sendable {
     private func paired(_ peer: Peer) {
         let id = peer.session.peerID
         if trusted.insert(id).inserted { emit(.trusted(id: id, name: peer.info.name)) }
-        peer.send(Control(.hosting, value: advertising ? 1 : 0))
+        peer.send(Control(.hosting, value: offersInternet(to:id) ? 1 : 0))
         if peer.info.advanced {
             workConnected(peer)
             for flow in Array(flows.values) where flow.info.peerID == id && flow.canContinue {
@@ -373,10 +378,10 @@ public final class MeshNode: @unchecked Sendable {
         }
     }
 
-    public func advertiseInternet(_ available: Bool) {
+    public func advertiseInternet(_ available: Bool, to allowed:Set<String>? = nil) {
         queue.async { [self] in
-            advertising = available
-            for peer in peers.values where peer.info.ready { peer.send(Control(.hosting, value: available ? 1 : 0)) }
+            advertising = available; internetPeers = allowed
+            for peer in peers.values where peer.info.ready { peer.send(Control(.hosting, value: offersInternet(to:peer.info.id) ? 1 : 0)) }
         }
     }
     private func send(_ message: Control, to id: String) {
@@ -429,7 +434,7 @@ public final class MeshNode: @unchecked Sendable {
                 peer.info.sharingInternet = message.value == 1
                 publish()
             case .requestLease:
-                if advertising { emit(.networkRequest(id)) }
+                if offersInternet(to:id) { emit(.networkRequest(id)) }
                 else { peer.send(Control(.denied, text: "对方没有开启网络共享")) }
             case .lease:
                 guard let lease = message.lease, lease.valid else { throw BridgeError("对方分配的地址无效") }

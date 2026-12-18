@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 
 public enum RoamEvent {
-    case offered(String,[RoamDisplay]?)
+    case offered(String,[RoamDisplay]?, UUID? = nil)
     case connected(RoamLink)
     case frame(String,UUID,RoamFrame)
     case closed(String,UUID)
@@ -14,6 +14,7 @@ private struct RoamOffer:Codable,Equatable {
     let ticket:UUID
     let port:UInt16
     let displays:[RoamDisplay]
+    var request:UUID?
     var valid:Bool {
         port > 1023 && (1...12).contains(displays.count) && displays.allSatisfy(\.valid) &&
         Set(displays.map(\.id)).count == displays.count && displays.filter(\.main).count <= 1
@@ -165,13 +166,13 @@ extension MeshNode {
     static let roamProtocol = "MiluInput/1"
     /// Permission is scoped to one currently connected peer. A fresh, random
     /// one-use invitation goes only through that peer's encrypted main session.
-    public func allowInput(from id:String, displays:[RoamDisplay]) {
+    public func allowInput(from id:String, displays:[RoamDisplay], request:UUID? = nil) {
         queue.async { [self] in
             guard let peer = peers[id],peer.info.ready,peer.info.inputCapable,
                   let local = discovery?.local,!peer.revoking else {
                 emitRoam(.unavailable(id,"请连接支持键鼠漫游的 Mac"));return
             }
-            let offer = RoamOffer(ticket:UUID(),port:local.port,displays:displays)
+            let offer = RoamOffer(ticket:UUID(),port:local.port,displays:displays,request:request)
             guard offer.valid else { emitRoam(.unavailable(id,"无法获取当前显示器信息"));return }
             clearLocalInput()
             room.invited = (id,offer)
@@ -200,7 +201,7 @@ extension MeshNode {
         case .allow(let offer):
             guard offer.valid else { return }
             if room.remote[id] != offer { room.connecting[id] = nil; if room.pipes[id]?.controller == true { room.pipes[id]?.close() } }
-            room.remote[id] = offer; emitRoam(.offered(id,offer.displays))
+            room.remote[id] = offer; emitRoam(.offered(id,offer.displays,offer.request))
         case .revoke:
             room.remote[id] = nil;room.connecting[id] = nil
             if room.pipes[id]?.controller == true { room.pipes[id]?.close() }
@@ -209,10 +210,10 @@ extension MeshNode {
     }
     func emitRoam(_ event:RoamEvent) { emit(.workspace(.roaming(event))) }
 
-    public func connectInput(to id:String) {
+    public func connectInput(to id:String, request:UUID? = nil) {
         queue.async { [self] in
             guard let local = discovery?.local,let peer = peers[id],peer.info.ready,peer.info.inputCapable,!peer.revoking,
-                  let grant = room.remote[id],room.invited == nil,room.pipes[id]?.live != true,
+                  let grant = room.remote[id],grant.request == request,room.invited == nil,room.pipes[id]?.live != true,
                   room.connecting[id] == nil else {
                 emitRoam(.unavailable(id,"需要对方先选择本机并允许接收控制"));return
             }
@@ -241,7 +242,7 @@ extension MeshNode {
                     self?.queue.async { [weak self] in
                         guard let self,self.room.connecting[id] == request else { return }
                         self.room.connecting[id] = nil
-                        self.emitRoam(.unavailable(id,"键鼠专用连接失败，请让对方重新授权"))
+                        self.emitRoam(.unavailable(id,"键鼠专用连接失败，请检查两端连接后重试"))
                     }
                 }
             }

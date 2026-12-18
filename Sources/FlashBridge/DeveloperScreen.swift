@@ -8,7 +8,7 @@ struct DeveloperScreen:View {
     @ViewLocal private var port = "5173"
     @ViewLocal private var peerID = ""
     var valid:Bool {
-        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
+        app.mayGrant && !app.access.restricted && !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
         (1024...65535).contains(Int(port) ?? 0) && app.studioPeers.contains { $0.id == peerID }
     }
     var available:[WebPreview] { app.desk.web.filter { !$0.publishing } }
@@ -61,7 +61,7 @@ struct DeveloperScreen:View {
                 }
             } else { ForEach(available) { preview in ServiceRow(offer:preview) } }
         }
-        Hint(text:"仅支持 HTTP 本地服务和同连接 WebSocket 升级。使用固定地址、HTTPS 或严格来源策略的站点可能不兼容。任一侧断开设备连接时自动停止发布。",icon:"info.circle")
+        Hint(text:"仅支持 HTTP 本地服务和同连接 WebSocket 升级。使用固定地址、HTTPS 或严格来源策略的站点可能不兼容。断开会关闭连接。若记住端口，重连后会重新开放该端口上的服务。",icon:"info.circle")
     }
     func present() {
         guard valid,let number = Int(port) else { return }
@@ -70,10 +70,15 @@ struct DeveloperScreen:View {
         }
         let alert = NSAlert()
         alert.messageText = "向 \(app.displayName(peerID)) 开放端口 \(number)？"
-        alert.informativeText = "来自该设备的请求会以本机身份访问 http://127.0.0.1:\(number)，可以调用此服务的全部功能。请确认服务无敏感权限，并在预览结束后停止发布。"
+        alert.informativeText = "来自该设备的请求会以本机身份访问 http://127.0.0.1:\(number)，可以调用此服务的全部功能。记住端口后，今后占用该端口的其他服务也会对这台设备开放。"
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "记住此端口，重连后自动开放（替换此设备的上个端口）"
+        let generation = app.accessGeneration,id = peerID
         alert.addButton(withTitle:"确认发布");alert.addButton(withTitle:"取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        app.mesh?.publishWeb(name:name,port:number,to:peerID)
+        guard alert.runModal() == .alertFirstButtonReturn,generation == app.accessGeneration,valid,id == peerID else { return }
+        if alert.suppressionButton?.state == .on {
+            app.rememberSite(.init(name:name,port:number),for:id)
+        } else { app.mesh?.publishWeb(name:name,port:number,to:id) }
     }
 }
 
@@ -92,7 +97,11 @@ private struct ServiceRow:View {
                 if let text = offer.address { Text(text).font(.system(size:12,design:.monospaced)).textSelection(.enabled) }
             }
             Spacer()
-            if offer.publishing { Action("停止发布","stop.fill",.destructive) { app.mesh?.disconnectWeb(offer.id) } }
+            if offer.publishing {
+                if app.access.policy(offer.peer).website?.port == Int(offer.sourcePort) {
+                    Action("停止并撤销","stop.fill",.destructive) { app.rememberSite(nil,for:offer.peer) }
+                } else { Action("停止发布","stop.fill",.destructive) { app.mesh?.disconnectWeb(offer.id) } }
+            }
             else if let text = offer.address,let url = URL(string:text) {
                 LinkButton("复制地址") { app.copy(text) }
                 Action("浏览器打开","safari",.soft) { NSWorkspace.shared.open(url) }
