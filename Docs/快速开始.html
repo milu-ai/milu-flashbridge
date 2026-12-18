@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>麋鹿闪桥 2.1 · 快速开始</title>
+<style>
+:root{--paper:#f3f5fa;--ink:#19243a;--muted:#5b6980;--blue:#175bd5;--line:#dfe5ef;--card:white}
+@media(prefers-color-scheme:dark){:root{--paper:#161920;--ink:#f4f6fb;--muted:#bbc5d7;--blue:#8fbaff;--line:#393f4a;--card:#242834}}
+*{box-sizing:border-box}body{font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:var(--paper);color:var(--ink);margin:0}
+main{max-width:850px;margin:auto;padding:40px 20px}header,article,aside{padding:28px 34px;border-radius:22px;margin-bottom:18px}header{background:radial-gradient(ellipse 80% 123% at 100% 10%,#317fea,transparent),linear-gradient(130deg,#101f47,#153c99);color:white}
+h1,h2,h3,p{margin:0}h1{font-size:32px;line-height:1.3;letter-spacing:-.6px;margin:8px 0 13px}header>p{color:#dfecff}
+.eyebrow{font-size:13px;letter-spacing:2px;font-weight:700;color:#b9deff}
+.line{border-top:2px dashed #85eadc;flex:1;min-width:15px;margin-top:25px}.node{text-align:center;flex:1.45;font-size:14px;font-weight:600}svg{display:block;margin:auto auto 9px}.diagram{display:flex;align-items:flex-start;gap:8px;margin:26px 0 13px}
+article,aside{background:var(--card);border:1px solid var(--line)}h2{font-size:21px;line-height:1.4;margin:0 0 16px}h3{font-size:16px;line-height:1.5;margin-bottom:3px}
+article p,aside p{color:var(--muted);font-size:15px}section{display:flex;align-items:flex-start;gap:14px}section+section{margin-top:20px}
+.num{display:block;min-width:28px;text-align:center;font-size:14px;font-weight:700;color:var(--blue);background:#4585ff20;border-radius:50%;line-height:28px}strong{font-weight:600;color:var(--ink)}
+aside{font-size:15px}aside p+p{margin-top:11px}footer{font-size:13px;color:var(--muted);text-align:center}kbd{font:13px -apple-system;border:1px solid var(--line);border-radius:5px;padding:2px 5px}
+@media(max-width:540px){main{padding:16px 10px}header,article,aside{padding:22px 18px}.node{font-size:12px}h1{font-size:26px}}
+@media print{body{background:white}main{padding:0}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}article,aside{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">麋鹿闪桥 &nbsp; MILU FLASHBRIDGE &nbsp; / &nbsp; 快速开始</div>
+<h1>在两三台 Mac 之间切换键鼠、共享网络和素材</h1>
+<p>适用于 macOS 14 及以上的 Apple 芯片和 Intel Mac。传输、备份和媒体处理可以离线运行。</p>
+<div class="diagram" role="img" aria-label="B 和 C 分别用一根雷雳线直连有网络的 A">
+<div class="node"><svg aria-hidden="true" width="70" height="47" viewBox="0 0 70 47" fill="none" stroke="white" stroke-width="2.6"><rect x="9" y="4" width="52" height="35" rx="4"/><path d="M3 42h64" stroke-linecap="round"/></svg>Mac B · 接收端</div>
+<div class="line"></div>
+<div class="node"><svg aria-hidden="true" width="70" height="47" viewBox="0 0 70 47" fill="none" stroke="#90f5de" stroke-width="2.6"><rect x="6" y="2" width="58" height="34" rx="4"/><path d="M6 29h58M35 36v8m-10 0h20M25 14q10-9 20 0m-16 4q6-6 12 0m-7 4h2" stroke-linecap="round"/></svg>Mac A · 有网</div>
+<div class="line"></div>
+<div class="node"><svg aria-hidden="true" width="70" height="47" viewBox="0 0 70 47" fill="none" stroke="white" stroke-width="2.6"><rect x="9" y="4" width="52" height="35" rx="4"/><path d="M3 42h64" stroke-linecap="round"/></svg>Mac C · 可选</div>
+</div>
+<p>两台用一根线，三台用两根线。B 和 C 分别接 A，不要再用第三根线把 B 和 C 接成环路。</p>
+</header>
+<article>
+<h2>从你的桌面开始</h2>
+<section><span class="num">A</span><div><h3>多屏桌面与 Mac mini 用户</h3><p>如果每台 Mac 都有显示器，先试键鼠漫游。只有一块屏幕或需要查看无屏主机的桌面时，请使用系统屏幕共享。</p></div></section>
+<section><span class="num">B</span><div><h3>剪辑师、摄影师和设计师</h3><p>先用传输中心发送素材，再由媒体工坊分配转码或图像任务。重要项目请另外保存原件和多个备份版本。</p></div></section>
+<section><span class="num">C</span><div><h3>本地开发和 AI 用户</h3><p>可以借用另一台 Mac 已安装的模型，也可定向分享 HTTP 站点。单机即可使用离线摘要、媒体处理、项目备份和硬盘测速。</p></div></section>
+</article>
+<article>
+<h2>第一次使用</h2>
+<section><span class="num">1</span><div><h3>每台 Mac 安装同一版本</h3><p>把「麋鹿闪桥.app」拖到各自的「应用程序」文件夹，再打开。此版本采用本地签名，未经 Apple 公证。若系统拦截，请先核对来源。确认可信后，可在「系统设置 → 隐私与安全性」查看该 App 的打开选项。无需关闭系统安全保护。</p></div></section>
+<section><span class="num">2</span><div><h3>接线并配对</h3><p>使用雷雳 3、4 或 5 数据线，普通 USB-C 充电线无法替代。解锁两端，按系统提示允许配件、本地网络及麋鹿闪桥的传入连接。在「连接概览」点<strong>配对</strong>，确认两端显示相同的六位数。A 与 B、A 与 C 分别确认一次。</p></div></section>
+<section><span class="num">3</span><div><h3>在 A 点「共享本机网络」</h3><p>A 先通过 Wi-Fi 或以太网上网。打开麋鹿闪桥的「网络共享」，点<strong>共享本机网络</strong>并在系统窗口授权。只需一台主机，不要同时开启 macOS 自带的互联网共享。</p></div></section>
+<section><span class="num">4</span><div><h3>在 B 和 C 各点一次「一键上网」</h3><p>选中 A 并按系统提示授权。接入后，点<strong>检查上网</strong>可通过 Apple 测试页验证 IPv4、DNS 和 HTTPS。A 可以单独暂停某一台设备的网络。</p></div></section>
+</article>
+<article>
+<h2>一套键鼠，左右切换两三台 Mac</h2>
+<section><span class="num">1</span><div><h3>选一台主控 A</h3><p>把鼠标和键盘连在 A。所有参与设备都需要运行 2.1 版或更高版本，已配对并登录到桌面。建议试用时保留另一套可用键鼠。每台 Mac 显示自己的桌面，画面不会被转发。</p></div></section>
+<section><span class="num">2</span><div><h3>在 B、C 允许接收</h3><p>到「键鼠漫游 → 接收控制」选 A，确认名称和指纹。只向可信的人开放。点「检查并授权」，在系统的「隐私与安全性」中允许辅助功能，按提示重启应用，再点「允许接收控制」。这项授权独立于多机中控，只在当前连接有效。</p></div></section>
+<section><span class="num">3</span><div><h3>在 A 摆放屏幕</h3><p>选择「使用本机键鼠」，按提示授予辅助功能和必要的输入监控权限。选择本机出发屏，再按桌面实际摆放，将 B 和 C 分配到左、右、上、下四个位置。每个方向一台，目标 Mac 有多屏时可选入口屏幕。支持调节速度和避开四角。</p></div></section>
+<section><span class="num">4</span><div><h3>从边缘移出，沿原路返回</h3><p>点「开启漫游」，在空白桌面试移鼠标。进入目标屏幕后，键盘跟随，顶部提示当前控制状态。在目标屏上从靠近 A 的那条边移回。拖拽和按下修饰键时先松手。本机原有的多屏拼接边由 macOS 处理。</p></div></section>
+<p style="margin-top:16px"><strong>随时收回</strong>　任一端按 <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Esc</kbd> 即可停止。正在被控制时，接收端物理鼠标点击也会停止。锁屏、睡眠、显示器变化或连接中断会解除相应控制。系统安全输入可能阻止切换。请回到本地再输入密码。</p>
+</article>
+<article>
+<h2>文件、剪贴板与共享目录</h2>
+<section><span class="num">↗</span><div><h3>发文件或文字</h3><p>在「传输中心」选择目标，拖入文件或文件夹。有两台以上的收件设备时，可点「多台发送」勾选名单，分别发送同一批文件或文字。文件夹会打包成 ZIP。点「粘贴」可放入文字，或确认发送剪贴板中的文件和图片。默认收件箱是「下载 → 麋鹿闪桥收件箱」。同名文件会另存，接收完成后校验 SHA-256。</p></div></section>
+<section><span class="num">↘</span><div><h3>让对方自己选文件</h3><p>在「临时共享文件夹」里点<strong>选择文件夹</strong>，仅向当前选中的 Mac 开放只读访问。对方可在传输中心浏览并点「存入收件箱」。需要共享给第三台时，切换目标再选一次。断线后要重新选择。请使用专门的共享目录。</p></div></section>
+<section><span class="num">⌘</span><div><h3>屏幕共享与 Finder</h3><p>要使用这两个系统服务，在被访问的 Mac 上打开「系统设置 → 通用 → 共享」，开启对应服务并设置允许访问的账户。麋鹿闪桥的文件互传和临时共享目录均不依赖这两个开关。</p></div></section>
+</article>
+<article>
+<h2>让 A 管理 B、C 两台 Mac mini</h2>
+<section><span class="num">1</span><div><h3>到提供资源的设备上授权</h3><p>在 B 的「多机中控」找到 A，点<strong>本机授权</strong>，只勾选要给 A 使用的功能。再去 C 做一次。五项权限各自独立，默认关闭，重连时按设备指纹恢复。可以随时关闭，或在偏好设置中移除配对。授权方向很重要，在 A 为 B 打开权限意味着 B 可以使用 A 的资源。</p></div></section>
+<section><span class="num">2</span><div><h3>在 A 打开多机中控</h3><p>「查看运行状态」可看到每台 Mac 的 CPU、内存估算、磁盘空间、系统温度状态和任务数。「远程操作」可响铃定位，或阻止闲置睡眠一小时。可一起管理多台，收到请求的 Mac 也能提前解除。保持唤醒无法唤起已关机、合盖或睡眠的设备。</p></div></section>
+<section><span class="num">3</span><div><h3>为无屏幕使用做好准备</h3><p>建议在每台设备的「偏好设置」启用登录时启动。屏幕共享、访达和远程登录分别使用 macOS 的屏幕共享、文件共享和 SSH，需要在目标机自行启用、设置允许的账户，并完成系统认证。麋鹿闪桥运行在登录会话中，重启后需先完成用户登录。</p></div></section>
+</article>
+<article>
+<h2>素材传送与项目备份</h2>
+<section><span class="num">↻</span><div><h3>暂停、继续或等断线恢复</h3><p>两端均为麋鹿闪桥 2 时，已接受的普通文件和打包文件夹支持暂停与继续。意外断线后保持两端应用运行，尽量在一小时内接回并等待自动重连。原文件必须保持不变。退出应用会丢失断点。临时共享目录下载、备份与媒体任务中断后需要重试。</p></div></section>
+<section><span class="num">B</span><div><h3>把 B 设为备份设备</h3><p>在 B 的「增量备份」底部选择接收目录，再在多机中控允许 A「接收项目备份」。在 A 的「增量备份」中选源目录，在「保存到」选择 B，点<strong>立即备份</strong>。也可选本地独立目录或外接盘。方案保存后，可手动重跑。远端方案还可选重连时自动执行，最少间隔十分钟。</p></div></section>
+<section><span class="num">✓</span><div><h3>检查版本和取回文件</h3><p>第一次保存全量内容，之后通过 SHA-256 比对未变文件，只发送变化内容。每次保留独立版本，支持时利用 APFS 克隆。请在持有副本的 Mac 上点「校验」或「恢复副本」。恢复到新文件夹，无覆盖。可通过临时共享目录取回部分文件。移除方案不会删除版本，需自行管理剩余空间。</p></div></section>
+<p style="margin-top:16px"><strong>备份范围</strong>　适用于普通项目文件，最多 10 万个文件、32 级路径。跳过隐藏项、链接、多硬链接文件、空目录、常见缓存与依赖项。没有完整保留文件权限、扩展属性、包结构语义或系统状态。请保留原始素材及整机备份，尤其是含隐藏数据的项目、照片图库或正在写入的工程。</p>
+</article>
+<article>
+<h2>批量转码、修图与文字识别</h2>
+<section><span class="num">1</span><div><h3>每台 Mac 领一份任务</h3><p>在 B、C 上允许 A「分担媒体任务」。到 A 的「媒体工坊」选预设，拖入素材，勾选本机和愿意参与的 Mac，再选成品目录。一次最多 500 项。空闲设备领取下一份，完成后回传成品。原件不覆盖，遇到同名成品自动另存。只有一台 Mac 时直接使用本机。</p></div></section>
+<section><span class="num">2</span><div><h3>选择预设</h3><p>视频支持 H.264、HEVC 1080p 或 4K、720p 剪辑代理、ProRes 422、音频提取和封面。照片可转 JPEG、HEIC、PNG，或生成长边 2048 像素的预览图。视觉 AI 使用 Apple Vision 做中英文识别或透明背景抠图。实际分辨率和编解码能力取决于片源和处理设备。动态图片按首帧处理。</p></div></section>
+<p style="margin-top:16px"><strong>数据与空间</strong>　计算设备能读取分配给它的原件，结束时麋鹿闪桥清理相应临时文件。每份素材在一台设备上完成，任务按文件并行。请为输入和输出留出空间，尤其是 ProRes 工作流。代理文件可手动导入剪辑软件，麋鹿闪桥不会修改剪辑工程。</p>
+</article>
+<article>
+<h2>本地 AI 和开发预览</h2>
+<section><span class="num">A</span><div><h3>不下载模型，直接提取笔记要点</h3><p>在「本地 AI → 离线摘要」粘贴原文。麋鹿闪桥在本机用分词和词频提取关键词与原句，列出包含待办词的句子，便于人工检查。支持 1 MiB 以内文本。</p></div></section>
+<section><span class="num">B</span><div><h3>让拥有模型的 Mac 回答问题</h3><p>选择可用的 Apple 设备端模型，需要支持 Apple 智能的 Apple 芯片、macOS 26 或以上以及对应语言与地区。也可以在本机先运行 Ollama、LM Studio 或 MLX 的 OpenAI 兼容服务，选择引擎和端口，点「读取模型」，确认所选模型。服务需支持 /v1/models 与 /v1/chat/completions，且无需 API 密钥。模型需要自行安装。</p><p>对方想调用时，在提供模型的 Mac 上授权「使用本地 AI」，再在提问端选择这台 Mac。所选设备会收到问题和有限上下文，每个请求由一台设备完成。请确认模型服务可信且是否联网。对话只保存在麋鹿闪桥当前进程内，第三方服务可能有自己的记录。</p></div></section>
+<section><span class="num">C</span><div><h3>从其他 Mac 访问开发网页</h3><p>先启动本机 HTTP 站点，在「开发预览」填写名称与 1024 至 65535 的端口，选择一台已配对设备并确认发布。对方点「开启入口」再「浏览器打开」。入口绑定在对方的 127.0.0.1 动态端口，可手动关闭。停止发布或设备断开会关闭入口。</p><p><strong>仅向完全信任的设备分享。</strong> 对方及其能访问本地入口的进程可向服务发起写请求。请只发布单独的开发站点，避免管理后台、数据库、调试接口或带有凭据的服务。严格校验域名、HTTPS、特定热更新配置的站点可能无法使用。</p></div></section>
+</article>
+<aside>
+<h2>常见问题</h2>
+<p><strong>指针无法穿屏</strong>　先检查两端权限和版本。接收端要先允许控制，主控端再开启漫游。避开角落和本机显示器之间的内边。暂时关闭其他跨机键鼠工具，退出密码框，再次试用。键盘按键按接收端布局解释。</p>
+<p><strong>升级原来的闪桥</strong>　请先结束任务并退出旧版。麋鹿闪桥沿用原有身份与偏好，原收件箱或备份目录存在时优先沿用。系统权限可能需要重新授权。</p>
+<p><strong>拷贝速度偏低</strong>　先在「雷雳端口」做 128 MiB 加密链路测速，再对源盘和目标盘分别点「选目录测速」。对照发送端读取、链路和接收端写入速度。测速使用临时文件，不触及已有文件。目录里小文件的数量也会影响速度。</p>
+<p><strong>找不到另一台 Mac</strong>　先在「连接诊断」检查链路。系统「网络」中应有雷雳网桥，建议 IPv4 使用 DHCP，IPv6 设为自动。可按 <kbd>⌘R</kbd> 重新扫描，或在对方窗口左下角点本机名称复制地址，再在本机点「手动连接」。</p>
+<p><strong>能传文件，不能上网</strong>　确认 A 本身能上网且有 IPv4 DNS。VPN、企业网络策略、需要网页登录的 Wi-Fi 或自定义防火墙可能阻止共享。先结束麋鹿闪桥共享，再按需使用系统的互联网共享。</p>
+<p><strong>如何退出</strong>　关闭窗口会保持运行。点「断开网络」「停止共享」或按 <kbd>⌘Q</kbd> 退出，正常情况下会移除临时设置。若强制终止网络助手导致残留，重启相应的 Mac 可清除本次临时网络状态。</p>
+<p><strong>使用范围</strong>　仅在可信的物理链路上启用共享。文件和文字在麋鹿闪桥中加密传输。系统上网使用普通 IPv4 转发，主机可能看到未加密的内容。IPv6、代理和更具体的路由仍可能使用原网络。</p>
+</aside>
+<footer>麋鹿闪桥 2.1.0 Beta 1 · MIT · 本页可离线阅读</footer>
+</main>
+</body>
+</html>
