@@ -6,7 +6,7 @@ import Vision
 import CoreImage
 @preconcurrency import AVFoundation
 
-public enum MediaRecipe: String, CaseIterable, Codable, Identifiable {
+public enum MediaRecipe: String, CaseIterable, Codable, Identifiable, Sendable {
     case jpeg, heic, png, preview, ocr, subject, h264, hevc, hevc4k, proxy, prores, audio, cover
     public var id: String { rawValue }
     public var title: String {
@@ -72,7 +72,7 @@ public enum MediaRecipe: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-private final class ExportCancellation: @unchecked Sendable {
+final class ExportCancellation: @unchecked Sendable {
     let session: AVAssetExportSession
     init(_ session:AVAssetExportSession) { self.session = session }
 }
@@ -177,6 +177,10 @@ public enum MediaEngine {
         }
         exporter.outputURL = dest; exporter.outputFileType = format
         exporter.shouldOptimizeForNetworkUse = format == .mp4
+        try await export(exporter, progress:progress)
+    }
+
+    static func export(_ exporter:AVAssetExportSession, progress:@escaping (Double)->Void = { _ in }) async throws {
         let cancellation = ExportCancellation(exporter)
         let observer = Task {
             while !Task.isCancelled {

@@ -202,9 +202,19 @@ do {
     try accessChecks(temp)
     try standbyChecks()
     try controlChannelTests()
-    try TestCluster(temp).run()
+    if CommandLine.arguments.contains("--parallel-only") {
+        let group = try TestCluster(temp)
+        defer { group.stop() }
+        _ = try group.nodesWithThird()
+        if CommandLine.arguments.contains("--video-only") {
+            var policy = PeerAccess();policy.compute = true
+            for node in group.nodes.dropFirst() { node.configureAccess([group.ids[0]:policy]) }
+            try group.ma.wait("视频算力授权已生效") { $0.work.policy.values.filter(\.compute).count == 2 }
+            try group.parallelMovies(temp)
+        } else { try group.parallelChecks() }
+    } else { try TestCluster(temp).run() }
     #endif
-    if CommandLine.arguments.contains("--loopback") {
+    if CommandLine.arguments.contains("--loopback") && !CommandLine.arguments.contains("--parallel-only") {
         #if DEBUG
         try testManyDisplays()
         try testGrantTransport()

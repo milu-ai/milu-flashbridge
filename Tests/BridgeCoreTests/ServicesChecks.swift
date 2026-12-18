@@ -21,6 +21,13 @@ private func httpReply(_ socket:SocketHandle) throws {
               let json = try JSONSerialization.jsonObject(with:data) as? [String:Any],json["model"] as? String == "example",
               let chat = json["messages"] as? [[String:String]],chat.last?["content"] == "ping",chat.count >= 3 {
         result = Data(#"{"choices":[{"message":{"content":"合成响应 pong"}}]}"#.utf8)
+    } else if header.hasPrefix("POST /v1/chat/completions "),
+              let json = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let chat = json["messages"] as? [[String:String]],chat.count == 1,
+              let prompt = chat.first?["content"], let text = prompt.components(separatedBy:"\n\n").last,
+              let token = text.split(separator:" ").first, token.hasPrefix("Block") {
+        if token == "Block0" { Thread.sleep(forTimeInterval:0.35) }
+        result = try JSONSerialization.data(withJSONObject:["choices":[["message":["content":"reply-\(token)"]]]])
     } else if header.hasPrefix("GET /preview ") {
         result = Data(repeating:46,count:1_572_864)
     } else { throw BridgeError("测试请求异常") }
@@ -28,6 +35,36 @@ private func httpReply(_ socket:SocketHandle) throws {
 }
 
 extension TestCluster {
+    func parallelAI(_ output:URL) throws {
+        let server = try PreviewListener(queue:.global()) { socket in
+            DispatchQueue.global().async { try? httpReply(socket) }
+        }
+        defer { withExtendedLifetime(server) {} }
+        let file = temp.appendingPathComponent("分段.md")
+        let text = (0..<6).map { "Block\($0) "+String(repeating:"word ",count:460)+"\n" }.joined()
+        try Data(text.utf8).write(to:file)
+        let config = LanguageConfig(service:.mlx,port:Int(server.port),model:"example")
+        var grant = PeerAccess();grant.ai = true
+        for node in nodes {
+            node.localEngine(config)
+            if node !== a { node.configureAccess([ids[0]:grant]) }
+        }
+        try ma.wait("已发现两台获授权的 AI 工作机") { $0.work.engines.values.filter { $0 == config.label }.count == 2 }
+        let before = ma.state.work.answers
+        for mode in [ParallelTask.summary,.translation] {
+            let id = UUID()
+            a.startParallel(mode,files:[file],workers:ids,destination:output,id:id)
+            let batch = try batchResult(id,"处理单份文稿 · "+mode.title)
+            guard let file = batch.output else { throw BridgeError(batch.issue ?? "AI 回传失败") }
+            let written = try String(contentsOf:file,encoding:.utf8)
+            let lines = written.components(separatedBy:"\n").filter { $0.hasPrefix("reply-") }
+            try check(lines == (0..<6).map { "reply-Block\($0)" } && batch.participating == 3,"长文分发到三台，各段独立且输出顺序正确")
+            try check(ma.state.work.answers == before && batch.transferred > 0,"模型请求不带聊天历史，分段结果不留在对话中")
+        }
+        for node in nodes { node.configureAccess([:]);node.localEngine(.init()) }
+        try ma.wait("关闭测试服务后恢复模型配置") { $0.work.engines.isEmpty }
+    }
+
     func serviceChecks() throws {
         let original = "视频素材需要备份到另一台 Mac。备份完成后请校验每份素材。\n明天由张三负责剪辑。明天需要整理会议纪要。\nProject review is ready."
         let summary = try Extract.analyze(original,maxSentences:2)

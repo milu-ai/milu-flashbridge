@@ -117,18 +117,30 @@ struct CableArt: View {
                 }
             }
         }
-        // Engraved lightning symbol on the flat section.
-        var symbol = Path()
-        let points: [(CGFloat,CGFloat)] = [(122,-3),(151,-19),(149,-5),(171,-13),(140,17),(142,3),(121,12)]
-        for (i, point) in points.enumerated() {
-            let x = p(point.0,point.1,-33)
-            if i == 0 { symbol.move(to:x) } else { symbol.addLine(to:x) }
+        // The badge is printed on the upper face. Project its centre, then
+        // rotate a single unskewed glyph so even its arrow stays legible.
+        let centre = p(150, 0, -18)
+        c.drawLayer { ink in
+            ink.translateBy(x:centre.x, y:centre.y)
+            ink.rotate(by:.degrees(13))
+            ink.addFilter(.shadow(color:Color(rgb:0x0A1F47).opacity(0.58),radius:1.2,x:0,y:1))
+            var bolt = Path()
+            bolt.move(to:CGPoint(x:1,y:-24))
+            for point in [(14,-24),(1,-5),(15,-5),(-10,19),(-1,2),(-14,2)] {
+                bolt.addLine(to:CGPoint(x:point.0,y:point.1))
+            }
+            bolt.closeSubpath()
+            let frost = GraphicsContext.Shading.linearGradient(
+                Gradient(colors:[.white,Color(rgb:0xDAEFFF)]),
+                startPoint:CGPoint(x:0,y:-24),endPoint:CGPoint(x:0,y:24))
+            ink.fill(bolt,with:frost)
+            ink.stroke(bolt,with:frost,style:StrokeStyle(lineWidth:1.1,lineJoin:.round))
+            var arrow = Path()
+            arrow.move(to:CGPoint(x:-15,y:10))
+            arrow.addLine(to:CGPoint(x:-15,y:24))
+            arrow.addLine(to:CGPoint(x:-1,y:23))
+            ink.stroke(arrow,with:frost,style:StrokeStyle(lineWidth:3.2,lineCap:.round,lineJoin:.round))
         }
-        symbol.closeSubpath()
-        c.fill(symbol,with:.color(Color(rgb:0xEDF7FF)))
-        var arrow = Path()
-        arrow.move(to:p(154,-16,-33)); arrow.addLine(to:p(174,-16,-33)); arrow.addLine(to:p(168,-1,-33))
-        c.stroke(arrow,with:.color(.white),style:StrokeStyle(lineWidth:3,lineCap:.square,lineJoin:.miter))
         glow(&c,at:p(2,-28,-13),radius:16,color:.white.opacity(0.65))
     }
 }

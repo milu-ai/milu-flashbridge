@@ -29,12 +29,13 @@ struct AccessControls: View {
             row(.monitor,"chart.bar","共享硬件、系统、负载及唤醒信息。")
             row(.manage,"power","允许响铃、保持唤醒一小时及解除自己的保持请求。")
             row(.receive,"tray.and.arrow.down","保存到本机收件箱，不自动打开。")
-            row(.compute,"film.stack","处理对方发来的照片或视频，回传成品。")
+            row(.compute,"film.stack","处理图片、PDF 页面或视频片段，回传成品。")
             row(.backup,"externaldrive","允许写入专用版本目录，可在增量备份页更改位置。")
             row(.ai,"sparkles","允许向本机选定的模型发送提示词。")
             Hairline()
             row(.internet,"globe","仅在本机开启网络共享时允许对方申请上网。")
-            row(.mediaDelivery,"paperplane","主动分发素材给该设备时跳过发送确认。")
+            row(.mediaDelivery,"paperplane","分发媒体、PDF 页图或视频片段时跳过发送确认。")
+            row(.textDelivery,"doc.text","主动分发长文给该设备的 AI 时跳过发送确认。")
             if let folder = policy.folder {
                 DescriptionRow(icon:"folder",title:"长期只读目录",caption:Format.compact(folder.url)) {
                     LinkButton("撤销") { app.rememberFolder(nil,for:peer) }

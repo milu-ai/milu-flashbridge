@@ -2,11 +2,11 @@
 
 # Milu FlashBridge · 麋鹿闪桥
 
-[简体中文](README.md) · [Download the beta](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.3.0-beta.1) · [MIT license](LICENSE)
+[简体中文](README.md) · [Download the beta](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.4.0-beta.1) · [MIT license](LICENSE)
 
-**One-click internet sharing for multiple Macs over Thunderbolt.** Watch multiple desktops on a full-screen wall, select an authorized Mac to control it, or move a keyboard and mouse between displays. Send files, distribute media jobs, back up project folders, run inference on a selected Mac, or share a local development site with a trusted peer. The application is built with SwiftUI and AppKit. The user interface is in Simplified Chinese.
+**One-click internet sharing for multiple Macs over Thunderbolt.** Watch multiple desktops on a full-screen wall, select an authorized Mac to control it, or move a keyboard and mouse between displays. Send files, split a video, scanned PDF or long document across workers, back up project folders, run inference on a selected Mac, or share a local development site with a trusted peer. The application is built with SwiftUI and AppKit. The user interface is in Simplified Chinese.
 
-![Full-screen monitoring wall with simulated desktops](Docs/images/wall.png)
+![Task Wall in full-screen mode with simulated desktops](Docs/images/wall.png)
 
 **Beta status** — macOS 14 or later. The universal build includes Apple silicon and Intel binaries. Development and testing took place on Apple silicon. The app has an ad hoc signature and has not been notarized by Apple. Hardware testing on multiple physical Macs is still needed for display capture, remote control, roaming, privileged routing, cable reconnection, and throughput. Keep a second input device available when testing.
 
@@ -21,7 +21,7 @@
 
 ## Install
 
-1. Download the universal ZIP and `SHA256SUMS.txt` from the [release](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.3.0-beta.1). Verify the archive in the download directory.
+1. Download the universal ZIP and `SHA256SUMS.txt` from the [release](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.4.0-beta.1). Verify the archive in the download directory.
 
 ```bash
 grep 'universal.zip$' SHA256SUMS.txt | shasum -a 256 -c -
@@ -35,16 +35,31 @@ grep 'universal.zip$' SHA256SUMS.txt | shasum -a 256 -c -
 | Goal | Steps |
 | --- | --- |
 | One-click internet sharing | On A with Wi-Fi or Ethernet, click **共享本机网络** and choose which paired Macs may connect. Other Macs click **一键上网**. Approve the networking changes locally on each Mac. Up to five IPv4 guest addresses are available. Stop sharing when done. IPv6, more specific routes, VPNs and proxies may follow a different path. |
-| Monitor multiple desktops | Each sender can grant **按需查看屏幕** once or send a temporary invitation from **监看大屏 → 共享本机屏幕**. Grant screen recording permission. The optional control checkbox also requires Accessibility. On the viewer, click **全部接入** and **全屏**. Click a tile to zoom in and control it if authorized. Esc returns to the grid. Each sender can stop from the on-screen indicator. The app supports up to eight peers subject to ports and hardware. See the [wall guide](Docs/Wall.md). |
+| Monitor multiple desktops | Each sender can grant **按需查看屏幕** once or send a temporary invitation from **任务大屏 → 共享本机屏幕**. Grant screen recording permission. The optional control checkbox also requires Accessibility. On the viewer, click **全部接入** and **全屏**. Click a tile to zoom in and control it if authorized. Esc returns to the grid. Each sender can stop from the on-screen indicator. The app supports up to eight peers subject to ports and hardware. See the [wall guide](Docs/Wall.md). |
 | Share a mouse and keyboard | On B, grant **接收键鼠漫游** to A once under **授权中心**, or offer a temporary session from **键鼠漫游 → 接收控制**. Grant Accessibility on B. On A, choose **使用本机键鼠**, grant Accessibility and Input Monitoring if requested, select the local display and B's side and entrance screen, then click **开启漫游**. Repeat for C. Move back through the facing edge. Press **Control + Option + Esc** to stop. A physical mouse click on the receiving Mac also takes back control during a session. |
 | Transfer files | Use **传输中心**. Select recipients, then send or drag files. Receivers can accept or decline individually. Both apps must stay running for interrupted ordinary transfers to resume within one hour. |
 | Borrow compute or storage | In **授权中心** on B, grant the specific permission to A. Then select B for a job from A. New grants default to off. Access can be revoked per device. |
 | Try local language models | Open **本地 AI**. Apple models require a supported device, region and macOS 26 or later. A local service can provide unauthenticated OpenAI-compatible model listing and chat endpoints on 127.0.0.1. The service itself may contact external providers. |
 | Preview a web app | Start a trusted HTTP development service, then publish a single loopback port to one Mac in **开发预览**. The recipient opens a temporary loopback entry. This grants access to writes as well as reads. |
 
+## Parallel compute and Task Wall
+
+1. Install version 2.4 on all Macs and pair them. On each worker, open **授权中心**, find the coordinator and choose **仅开算力** to grant media processing alone. If there are existing grants, enable **分担媒体任务**. No display, screen recording permission or desktop control is needed for computation.
+2. On the coordinator, open **多机算力 → 一键试跑**. The app uses a generated 4K image for 72 resize jobs. When several nodes took part, choose **与本机对比** to repeat the same workload locally and compare total times.
+3. Pick a task, drop files, check which Macs will receive data, and click **开始处理**. Use **任务大屏 → 并行进度** for per-device progress, full screen, pause, stop and output location. Switching to progress releases keyboard and mouse control. Connected screen feeds remain active until you end viewing.
+
+![Parallel compute using simulated devices](Docs/images/compute.png)
+
+- **扫描 PDF** rasterizes each page on the coordinator and uses Vision to recognize Chinese and English. One unencrypted PDF of up to 1,500 pages produces one ordered UTF-8 text file.
+- **长视频** splits a single MOV, MP4 or M4V video track at sample boundaries, uses the system 1080p H.264 preset on workers and joins the returned clips with the original audio on the coordinator. Use ordinary SDR footage. Check color and sync before using the MOV. For complex tracks, use whole-file processing.
+- **批量素材** assigns up to 500 independent files to idle workers. The coordinator keeps successful outputs and can retry failed files separately.
+- **长文 AI** uses separate requests to summarize or translate UTF-8 TXT or Markdown files of up to 1 MiB into Chinese. Each worker needs **使用本机 AI** and a configured engine. Prompts are separate from chat history. Services may retain input or contact other providers. Review generated text for omissions and errors.
+
+Each machine uses its own memory, processors and available media engines. Thunderbolt carries the encrypted data. The app does not pool memory, shard one model or accelerate arbitrary software. A short job can finish faster locally. If a worker disappears, only selected, authorized alternatives may receive a retry. The coordinator publishes combined files only after all parts arrive. See the [compute guide in Chinese](Docs/Compute.md).
+
 ## Set up unattended Macs
 
-For a daily driver A and a worker B, configure access **on B**. Pair them once, checking the six digits on both machines. On B, select **同时将对方设为本机的长期主控** at pairing, or open **授权中心** and choose **设为主控** next to A. Only use this preset with a Mac you fully trust. It grants A access to the signed-in desktop and input, status and power actions, automatic file receipt, backup storage, media processing and the configured local AI engine. For a narrower role choose **选择权限**. Network sharing, a read-only folder, a development port and skipping media dispatch confirmation are separate choices.
+For a daily driver A and a worker B, configure access **on B**. Pair them once, checking the six digits on both machines. On B, select **同时将对方设为本机的长期主控** at pairing, or open **授权中心** and choose **设为主控** next to A. Only use this preset with a Mac you fully trust. It grants A access to the signed-in desktop and input, status and power actions, automatic file receipt, backup storage, media processing and the configured local AI engine. For a narrower role choose **选择权限**. Network sharing, a read-only folder, a development port and skipping media or text dispatch confirmation are separate choices.
 
 ![Access Center showing simulated devices](Docs/images/access.png)
 

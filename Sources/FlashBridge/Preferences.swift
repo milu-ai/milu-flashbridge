@@ -107,10 +107,10 @@ struct PanelView: View {
                     AppIcon(side:68)
                     VStack(alignment:.leading,spacing:5) {
                         Text("麋鹿闪桥  Milu FlashBridge").font(.title2.bold())
-                        Text("版本 \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "2.3.0")\n\(Bundle.main.object(forInfoDictionaryKey:"MiluPrerelease") as? String ?? "")  ·  macOS 14+").foregroundStyle(Color.muted)
+                        Text("版本 \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "2.4.0")\n\(Bundle.main.object(forInfoDictionaryKey:"MiluPrerelease") as? String ?? "")  ·  macOS 14+").foregroundStyle(Color.muted)
                     }
                 }
-                Text("多台 Mac 通过雷雳线一键网络共享。支持多屏监看与控制、键鼠漫游、文件互传、备份、媒体处理、本地 AI 与开发预览。").lineSpacing(4)
+                Text("多台 Mac 通过雷雳线一键网络共享。支持多机算力、任务大屏与控制、键鼠漫游、文件互传、备份、媒体处理、本地 AI 与开发预览。").lineSpacing(4)
                 Link("MIT 开源 · milu-ai/milu-flashbridge",destination:URL(string:"https://github.com/milu-ai/milu-flashbridge")!)
                 Hint(text:"麋鹿闪桥无需云端账户，设备密钥保存在本机。第三方模型或开发服务如何处理内容取决于该服务。")
                 footer { Action("完成",nil,.primary) { dismiss() } }
@@ -139,8 +139,9 @@ struct PanelView: View {
             item("1","使用真正的雷雳数据线","用雷雳 3 / 4 / 5 数据线将其他 Mac 分别接到 A，不要首尾相接形成环路。普通 USB-C 充电线无法替代。")
             item("2","打开麋鹿闪桥并核对配对码","每台 Mac 都打开麋鹿闪桥，允许本地网络、传入连接和配件连接。点击配对，在两端核对相同的六位数字。")
             item("3","一键网络共享","在 A 点「共享本机网络」并选择设备，其他 Mac 各自点「一键上网」。可启用助手待命和自动重连。")
-            item("4","监看大屏","在工作机的授权中心将 A 设为主控并检查系统权限。回到 A 点「全部接入」，可全屏监看，点击已授权的画面即可控制。")
-            Hint(text:"在授权中心可逐项调整、单台撤销或撤销全部。关闭窗口可在后台继续工作。",icon:"lock.shield")
+            item("4","任务大屏","在工作机的授权中心将 A 设为主控并检查系统权限。回到 A 点「全部接入」，可全屏监看，点击已授权的画面即可控制。")
+            item("5","多机算力","工作机可选「仅开算力」。在 A 点「一键试跑」，再选素材开始处理。进度可在任务大屏全屏查看。")
+            Hint(text:"授权中心支持逐项调整和一键撤销。关闭窗口后仍会继续处理任务。",icon:"lock.shield")
             footer {
                 LinkButton("完整使用说明","arrow.up.right") { app.openManual() }
                 Action("连接诊断","waveform.path.ecg") { dismiss(); app.section = .diagnostics }

@@ -106,7 +106,7 @@ extension AppState {
             let webChanged = old.website != next.website
             mesh?.stopAccess(to:id,files:lost(.receive),folder:stopAll || folderChanged,
                              website:stopAll || webChanged && old.website != nil,
-                             matchingPort:stopAll ? nil:old.website?.port,media:lost(.mediaDelivery))
+                             matchingPort:stopAll ? nil:old.website?.port,media:lost(.mediaDelivery),text:lost(.textDelivery))
             if lost(.internet),grants[id] != nil {
                 mesh?.denyInternet(id,reason:"共享主机已收回网络授权")
                 release(id)
@@ -277,7 +277,7 @@ extension AppState {
             if let problem {
                 mesh?.sendAccess(.refused(use,token,TextSafety.label(problem,limit:128)),to:id)
                 sendSummary(id)
-            } else { record("按已保存的授权接入 \(displayName(id)) · " + (use == .screen ? "监看大屏":"键鼠漫游")) }
+            } else { record("按已保存的授权接入 \(displayName(id)) · " + (use == .screen ? "任务大屏":"键鼠漫游")) }
         case .refused(let use,let token,let reason):
             let text = displayName(id)+" · "+TextSafety.label(reason,limit:128)
             if use == .screen { wall.refused(id,token:token,message:text) }

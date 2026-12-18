@@ -41,7 +41,7 @@ private func sampleWall(_ width:Int,_ height:Int) throws -> Data {
 func testWall() throws {
     let screen = RoamDisplay(id:4,width:1920,height:1080,main:true)
     let jpeg = try sampleWall(640,360)
-    try check(WallCodec.decode(jpeg,display:screen)?.width == 640,"监看大屏可解码合成桌面")
+    try check(WallCodec.decode(jpeg,display:screen)?.width == 640,"任务大屏可解码合成桌面")
     try check(WallCodec.decode(Data([0,1,2,3]),display:screen) == nil,"只接收 JPEG 画面")
     try check(WallCodec.decode(Data(repeating:0,count:WallCodec.limit+1),display:screen) == nil,"限制画面字节数")
     try check(WallCodec.decode(jpeg,display:.init(id:5,width:800,height:800,main:false)) == nil,"拒绝比例不符的画面")

@@ -13,6 +13,7 @@ struct WorkResults {
     var reports = [String:MachineReport]()
     var actions = [MiniAction]()
     var jobs = [UUID:MediaJob]()
+    var batches = [UUID:ParallelBatch]()
     var snapshots = [UUID:SnapshotInfo]()
     mutating func handle(_ event:WorkEvent) {
         switch event {
@@ -26,6 +27,7 @@ struct WorkResults {
         case .report(let id,let report): reports[id] = report
         case .action(_,let action): actions.append(action)
         case .job(let job): jobs[job.id] = job
+        case .parallel(let batch): batches[batch.id] = batch
         case .snapshot(let snapshot): snapshots[snapshot.id] = snapshot
         default: break
         }
@@ -102,6 +104,7 @@ final class TestCluster {
         try folderTest(temp,nodes,monitors,out,file)
         try fanOut()
         try mediaChecks()
+        try parallelChecks()
         try snapshotChecks()
         try serviceChecks()
         try testRoamGeometry()

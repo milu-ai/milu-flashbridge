@@ -124,6 +124,7 @@ public enum WorkEvent {
     case action(String,MiniAction)
     case actionReply(String,String)
     case job(MediaJob)
+    case parallel(ParallelBatch)
     case snapshot(SnapshotInfo)
     case engine(String,String?)
     case answer(Answer)
@@ -142,6 +143,7 @@ final class WorkState {
     var backupRoot: URL?
     let backupQueue = DispatchQueue(label:"cn.flashbridge.backup",qos:.utility)
     var copies = [UUID:SnapshotRun]()
+    var parallel: ParallelRun?
     var renders = [UUID:RenderWork]()
     var renderOrder = [UUID]()
     var isFinishing = false
@@ -228,6 +230,9 @@ extension MeshNode {
             switch try JSONDecoder().decode(RoomSignal.self,from:payload) {
             case .permission(let policy):
                 work.remote[id] = policy
+                if let run = work.parallel, !(run.info.kind.usesAI ? policy.ai : policy.compute) {
+                    excludeParallel(id, reason:"对方已收回算力授权")
+                }
                 workEvent(.permission(id,policy))
                 if !policy.monitor { workEvent(.report(id,nil)) }
             case .report(let report):
@@ -260,6 +265,7 @@ extension MeshNode {
         if old.manage && !next.manage { workEvent(.action(id,.allowSleep)) }
     }
     func workDisconnected(_ id:String) {
+        excludeParallel(id, reason:"设备已断开")
         endRoamingWith(id)
         endWallWith(id)
         for item in Array(work.web.offers.values) where item.peer == id { removeWeb(item.id) }
@@ -288,6 +294,7 @@ extension MeshNode {
     }
     func shutdownWork() {
         work.isFinishing = true
+        if let run = work.parallel { finishParallel(run, phase:.cancelled) }
         clearLocalInput()
         stopPublishingDisplay()
         for key in Array(work.web.offers.keys) { removeWeb(key) }

@@ -41,12 +41,13 @@ extension MeshNode {
         managed[id] = FilePromise(peer:peer.info.id,name:name,bytes:size,root:folder,callback:callback)
     }
 
-    func push(_ file: URL, token: UUID, name: String, to peer: Peer,
+    func push(_ file: URL, token: UUID, name: String, to peer: Peer, expected:SourceStamp? = nil,
               callback:@escaping (TransferInfo) -> Void) throws {
         guard peer.info.ready, peer.info.advanced, peers[peer.info.id] === peer,
               flows.count < 30, flows[token] == nil, managed[token] == nil,
               try TextSafety.fileName(name) == name else { throw BridgeError("任务通道不可用") }
         let source = try openSource(file)
+        if let expected, expected != source.1 { throw BridgeError("排队期间源文件已修改") }
         let info = TransferInfo(id:token,peerID:peer.info.id,name:name,size:source.1.size,incoming:false,test:false,url:file)
         let flow = Transfer(info:info)
         flow.handle = source.0; flow.stamp = source.1; flow.callback = callback
@@ -62,6 +63,9 @@ extension MeshNode {
         }
     }
     func openSource(_ url:URL) throws -> (FileHandle,SourceStamp) {
+        try Self.openRegularFile(url)
+    }
+    static func openRegularFile(_ url:URL) throws -> (FileHandle,SourceStamp) {
         guard url.isFileURL else { throw BridgeError("请选择本机文件") }
         let fd = open(url.path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK)
         guard fd >= 0 else { throw BridgeError.system("无法打开文件") }

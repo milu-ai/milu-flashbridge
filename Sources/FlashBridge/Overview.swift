@@ -16,7 +16,7 @@ struct Overview: View {
                 Shortcut(symbol:"folder.fill",color:.sea,title:"发送文件",subtitle:"文件、文件夹与文字") {
                     if !app.paired.isEmpty { app.pickFiles() } else { app.section = .transfer }
                 }
-                Shortcut(symbol:"rectangle.split.2x2.fill",color:.iris,title:"监看大屏",subtitle:"多屏同看与远程控制") {
+                Shortcut(symbol:"rectangle.split.2x2.fill",color:.iris,title:"任务大屏",subtitle:"多屏控制与算力进度") {
                     app.section = .wall
                 }
             }.fixedSize(horizontal:false,vertical:true)
@@ -30,14 +30,17 @@ struct Overview: View {
             NearbyCard()
             if app.paired.isEmpty {
                 HStack(spacing:13) {
-                    Shortcut(symbol:"film.stack",color:.iris,title:"媒体工坊",subtitle:"转码、抠图与识别") { app.section = .studio }
+                    Shortcut(symbol:"cpu",color:.iris,title:"多机算力",subtitle:"自动分工与一键试跑") { app.section = .compute }
                     Shortcut(symbol:"clock.arrow.circlepath",color:.sea,title:"增量备份",subtitle:"项目快照与恢复") { app.section = .backup }
                     Shortcut(symbol:"sparkles",color:.bridgeBlue,title:"本地 AI",subtitle:"模型对话与离线摘要") { app.section = .ai }
                 }.fixedSize(horizontal:false,vertical:true)
             } else {
                 Card(gap:10,padding:14) {
-                    DescriptionRow(icon:"desktopcomputer.and.macbook",color:.iris,title:"多机中控",caption:"可将常用 Mac 设为主控，重连后直接监看、操控和分配任务。") {
-                        Action("授权中心","lock.shield",.soft) { app.section = .access }
+                    DescriptionRow(icon:"cpu",color:.iris,title:"多机算力",caption:"让已授权的 Mac 分担视频转码、文档识别和长文处理。") {
+                        Action("授权中心","lock.shield",.normal) { app.section = .access }
+                        Action(app.desk.parallelBusy ? "查看进度" : "多机算力","arrow.right",.soft) {
+                            if app.desk.parallelBusy { app.showParallelBoard() } else { app.section = .compute }
+                        }
                     }
                 }
             }

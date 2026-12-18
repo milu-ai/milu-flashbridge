@@ -23,6 +23,9 @@ import BridgeCore
 /// Tickets, input leases and pending requests live only in memory. The viewer
 /// uses an ordinary first responder in the selected image, never a global tap.
 @MainActor final class WallController: ObservableObject {
+    @Published var progressTab = false {
+        didSet { if progressTab && !oldValue { focus(nil) } }
+    }
     @Published var sharingTab = false
     @Published var displays = LocalSurface.detect()
     @Published var display: UInt32 = CGMainDisplayID()
@@ -168,7 +171,7 @@ import BridgeCore
             guard !quartz.secure,QuartzInput.allowed(false) else { return "该 Mac 正在安全输入或缺少辅助功能权限" }
             do { try quartz.arm(controller:false) } catch { quartz.stop();return error.localizedDescription }
         }
-        error = nil;sharingTab = true;display = share.display.id;allowControl = share.canControl
+        error = nil;progressTab = false;sharingTab = true;display = share.display.id;allowControl = share.canControl
         recipient = id;publishing = id;response = token
         mesh.shareDisplay(share,with:id,request:token)
         showIndicator();updateState()
@@ -220,6 +223,7 @@ import BridgeCore
         if let reason { error = reason;app?.tell(reason) }
     }
     func join(_ id: String) {
+        progressTab = false
         guard publishing == nil,available.contains(where:{ $0.id == id }),!joining.contains(id),
               let mesh = app?.mesh else { return }
         error = nil;joining.insert(id);updateState()
@@ -243,7 +247,7 @@ import BridgeCore
         feeds.first { $0.id == id }?.link?.close()
         feeds.removeAll { $0.id == id }
         app?.mesh?.stopViewingDisplay(id)
-        if feeds.isEmpty && fullScreen { toggleFullScreen() }
+        if feeds.isEmpty && fullScreen && !progressTab { toggleFullScreen() }
         updateState()
     }
     func endViewing() {
@@ -266,7 +270,7 @@ import BridgeCore
         if fullScreen {
             fullScreen = false
             if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
-        } else if !feeds.isEmpty {
+        } else if !feeds.isEmpty || (progressTab && app?.desk.parallel != nil) {
             fullScreen = true
             if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
         }
@@ -356,7 +360,7 @@ import BridgeCore
             }
             invitations[id] = info
             if info == nil { if joining.contains(id) { leave(id) } }
-            else if let app { app.tell("\(app.displayName(id)) 邀请你在「监看大屏」查看屏幕") }
+            else if let app { app.tell("\(app.displayName(id)) 邀请你在「任务大屏」查看屏幕") }
         case .connected(let link):
             guard link.live else { link.close();if link.viewer { leave(link.peer) } else if publishing == link.peer { stopSharing() };return }
             if link.viewer {

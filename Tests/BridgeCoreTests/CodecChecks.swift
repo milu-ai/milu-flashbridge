@@ -7,7 +7,7 @@ import CoreText
 import ImageIO
 import UniformTypeIdentifiers
 
-private func writeMovie(_ source:URL) throws {
+func writeMovie(_ source:URL, long:Bool = false, fractional:Bool = false) throws {
     let writer = try AVAssetWriter(outputURL:source,fileType:.mov)
     let settings:[String:Any] = [AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:640,AVVideoHeightKey:360]
     let track = AVAssetWriterInput(mediaType:.video,outputSettings:settings)
@@ -18,7 +18,8 @@ private func writeMovie(_ source:URL) throws {
     guard writer.startWriting() else { throw BridgeError("测试视频写入失败") }
     writer.startSession(atSourceTime:.zero)
     let limit = Date().addingTimeInterval(12)
-    for i in 0..<24 {
+    let segment = fractional ? 160 : 128
+    for i in 0..<(long ? segment*3 : 24) {
         while !track.isReadyForMoreMediaData && Date() < limit { Thread.sleep(forTimeInterval:0.01) }
         var storage:CVPixelBuffer?
         guard let pool = frames.pixelBufferPool,track.isReadyForMoreMediaData,
@@ -26,6 +27,11 @@ private func writeMovie(_ source:URL) throws {
         CVPixelBufferLockBaseAddress(buffer,[])
         let stride = CVPixelBufferGetBytesPerRow(buffer)/4
         let ptr = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to:UInt32.self)
+        if long {
+            let colors: [UInt32] = [0xffec2222,0xff2ad625,0xff292ee2]
+            let value = colors[i / segment]
+            ptr.initialize(repeating:value,count:stride*360)
+        } else {
         for y in 0..<360 {
             for x in 0..<640 {
                 let swatch = (x+12*i)%640/160
@@ -33,8 +39,10 @@ private func writeMovie(_ source:URL) throws {
                 ptr[y*stride+x] = y > 240 ? 0xff22142a:color
             }
         }
+        }
         CVPixelBufferUnlockBaseAddress(buffer,[])
-        guard frames.append(buffer,withPresentationTime:CMTime(value:Int64(i),timescale:24)) else { throw BridgeError("测试帧写入失败") }
+        let pts = fractional ? CMTime(value:Int64(i)*1001,timescale:30000):CMTime(value:Int64(i),timescale:24)
+        guard frames.append(buffer,withPresentationTime:pts) else { throw BridgeError("测试帧写入失败") }
     }
     track.markAsFinished()
     let finished = DispatchSemaphore(value:0)
@@ -42,7 +50,7 @@ private func writeMovie(_ source:URL) throws {
     guard finished.wait(timeout:.now()+10) == .success, writer.status == .completed else { throw BridgeError("无法完成视频测试片") }
 }
 
-private func writeAudio(_ url:URL) throws {
+func writeAudio(_ url:URL) throws {
     let format = AVAudioFormat(standardFormatWithSampleRate:44_100,channels:1)!
     let file = try AVAudioFile(forWriting:url,settings:format.settings)
     let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:44100)!

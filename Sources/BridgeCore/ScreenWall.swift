@@ -340,7 +340,7 @@ extension MeshNode {
             guard let peer = peers[id],peer.info.ready,peer.info.wallCapable,!peer.revoking,
                   let local = discovery?.local,let grant = wall.remote[id],grant.request == request,wall.local?.peer != id,
                   wall.links[id]?.live != true,wall.connecting[id] == nil else {
-                workEvent(.wall(.error(id,"请先让对方在「监看大屏」中共享屏幕"))); return
+                workEvent(.wall(.error(id,"请先让对方在「任务大屏」中共享屏幕"))); return
             }
             let tag = peer.session.sessionTag
             let target = Endpoint(peer.info.address,local.index,grant.port)

@@ -124,11 +124,11 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         add(menu,"发送文件…",#selector(sendFile))
         add(menu,"打开收件箱",#selector(inbox))
         menu.addItem(.separator())
-        let activity = state.desk.activeJobs.count + state.desk.activeCopies.count + state.desk.serving.count
+        let activity = state.desk.activeJobs.count + state.desk.activeCopies.count + state.desk.serving.count + (state.desk.parallelBusy ? 1 : 0)
         if activity > 0 { menu.addItem(withTitle:"\(activity) 项协作任务进行中",action:nil,keyEquivalent:"") }
         if state.roamer.running { add(menu,"立即停止键鼠漫游",#selector(stopPointer)) }
         if state.wall.publishing != nil { add(menu,"停止共享屏幕",#selector(stopDisplay)) }
-        for page in [SectionID.roam,.wall,.control,.access,.backup,.studio,.ai,.developer] {
+        for page in [SectionID.roam,.compute,.wall,.control,.access,.backup,.studio,.ai,.developer] {
             guard let index = SectionID.allCases.firstIndex(of:page) else { continue }
             let item = add(menu,page.rawValue,#selector(gotoPage(_:)))
             item.tag = index
@@ -234,21 +234,28 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         window.orderBack(nil)
         do { try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true) }
         catch { print(error); exit(3) }
-        var cases = SectionID.allCases.map { ($0,false,false) } + [(.overview,true,false),(.overview,false,true),(.access,false,true),(.access,true,false),(.internet,false,true),(.transfer,false,true),(.ports,false,true),(.roam,false,true),(.wall,false,true),(.control,false,true),(.studio,false,true),(.backup,false,true),(.ai,false,true),(.developer,false,true),(.control,true,false),(.studio,true,false),(.ai,true,false),(.roam,true,false),(.wall,true,false)]
-        var wallModes = ["share","grid","full","focus"]
+        var cases = SectionID.allCases.map { ($0,false,false) } + [(.overview,true,false),(.overview,false,true),(.access,false,true),(.access,true,false),(.internet,false,true),(.transfer,false,true),(.ports,false,true),(.roam,false,true),(.wall,false,true),(.compute,false,true),(.compute,true,false),(.control,false,true),(.studio,false,true),(.backup,false,true),(.ai,false,true),(.developer,false,true),(.control,true,false),(.studio,true,false),(.ai,true,false),(.roam,true,false),(.wall,true,false)]
+        var wallModes = ["share","grid","full","focus","workers","batch","text","progress","completed","comparison"]
         func next() {
             if cases.isEmpty,wallModes.isEmpty { exit(0) }
             let mode = cases.isEmpty ? wallModes.removeFirst() : ""
             if !mode.isEmpty {
                 window.setContentSize(.init(width:1280,height:840))
-                cases.append((.wall,false,false))
+                let choosing = ["workers","batch","text"].contains(mode)
+                let compute = choosing || ["progress","completed","comparison"].contains(mode)
+                if compute { state.wall.focus(nil) }
+                if mode == "batch" { state.desk.draft.choose(.media(.preview)) }
+                if mode == "text" { state.desk.draft.choose(.summary) }
+                cases.append((choosing ? .compute:.wall,false,false))
                 state.wall.sharingTab = mode == "share"
                 if mode == "share" {
                     state.wall.recipient = state.wall.targets.first?.id ?? ""
                     state.wall.reloadScreens()
                 }
-                state.wall.feeds = mode == "share" ? [] : WallExamples.feeds()
-                state.wall.fullScreen = mode == "full" || mode == "focus"
+                state.wall.feeds = mode == "share" || compute ? [] : WallExamples.feeds()
+                state.wall.fullScreen = mode == "full" || mode == "focus" || mode == "progress"
+                if mode == "progress" { state.desk.draft.choose(.pdf);state.submitParallel(trial:true) }
+                if mode == "comparison",let trial = state.desk.parallel { state.submitParallel(trial:true,compare:trial) }
                 if mode == "focus" { state.wall.focus(state.wall.feeds[1].id) }
             }
             let (page,dark,narrow) = cases.removeFirst()
@@ -260,7 +267,13 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             NSApp.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
             state.theme = dark ? "dark" : "light"
             state.section = page
-            DispatchQueue.main.asyncAfter(deadline:.now()+0.38) { [self] in
+            let deadline = Date().addingTimeInterval(40)
+            func capture() {
+                if ["completed","comparison"].contains(mode) && (state.desk.parallelBusy || state.desk.draft.submitting) {
+                    guard Date() < deadline else { exit(6) }
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.2) { capture() }
+                    return
+                }
                 guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds) else { exit(4) }
                 view.cacheDisplay(in:view.bounds,to:rep)
                 guard let png = rep.representation(using:.png,properties:[:]) else { exit(5) }
@@ -268,6 +281,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                 if page == .wall && mode.isEmpty { state.wall.feeds = [] }
                 next()
             }
+            DispatchQueue.main.asyncAfter(deadline:.now()+(mode == "progress" ? 0.78:0.38)) { capture() }
         }
         next()
     }

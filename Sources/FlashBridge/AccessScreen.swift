@@ -74,8 +74,11 @@ private struct GrantedRow:View {
                 if master {
                     Tag(title:"主控 · \(policy.count) 项",color:.sea)
                 } else if !policy.enabled {
+                    Action("仅开算力","cpu",.normal) { app.setRight(.compute,enabled:true,for:id) }
+                        .disabled(!app.mayGrant)
+                        .help("只分担图片、视频和 PDF 识别任务，不开放屏幕、键鼠、文件或语言模型。")
                     Action("设为主控","checkmark.shield",.soft) { app.enableWorkstation(id) }.disabled(!app.mayGrant)
-                } else { Tag(title:"已授权 \(policy.count) 项",color:.accentInk) }
+                } else { Tag(title:policy.count == 1 && policy.allows(.compute) ? "仅算力":"已授权 \(policy.count) 项",color:.accentInk) }
                 Action(policy.enabled ? "调整权限":"选择权限","slider.horizontal.3") { app.panel = .grant(id) }
                 if policy.enabled {
                     Action("撤销",nil,.destructive) { app.revokeDevice(id) }

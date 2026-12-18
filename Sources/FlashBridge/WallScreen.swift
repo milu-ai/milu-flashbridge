@@ -10,7 +10,7 @@ struct WallStatus: View {
             Action("停止共享屏幕","stop.circle",.destructive) { wall.stopSharing() }
         } else if app.section != .wall && (!wall.feeds.isEmpty || !wall.available.isEmpty) {
             Action(wall.feeds.isEmpty ? "可接入 \(wall.available.count) 台" : "正在监看 \(wall.feeds.count) 台","rectangle.split.2x2",.soft) {
-                wall.sharingTab = false;app.section = .wall
+                wall.progressTab = false;wall.sharingTab = false;app.section = .wall
             }
         }
     }
@@ -23,17 +23,23 @@ struct WallScreen: View {
     var body: some View {
         VStack(alignment:.leading,spacing:15) {
             HStack(spacing:10) {
-                if wall.active {
-                    Label(wall.sharingTab ? "共享本机屏幕" : "查看多台设备",systemImage:wall.sharingTab ? "display":"rectangle.split.2x2")
-                        .font(.system(size:15,weight:.semibold))
-                } else {
-                Picker("屏幕角色",selection:$wall.sharingTab) {
-                    Text("查看多台设备").tag(false)
-                    Text("共享本机屏幕").tag(true)
-                }.labelsHidden().pickerStyle(.segmented).frame(width:266)
-                }
+                Picker("大屏内容",selection:Binding(get:{
+                    wall.progressTab ? 2 : wall.sharingTab ? 1:0
+                },set:{ value in
+                    wall.progressTab = value == 2
+                    if value != 2 { wall.sharingTab = value == 1 }
+                    if value == 1 { wall.reloadScreens() }
+                })) {
+                    if !wall.active || !wall.sharingTab { Text("查看多台设备").tag(0) }
+                    if !wall.active || wall.sharingTab { Text("共享本机屏幕").tag(1) }
+                    Text("并行进度").tag(2)
+                }.labelsHidden().pickerStyle(.segmented).frame(width:wall.active ? 214:330)
                 Spacer()
-                if wall.sharingTab {
+                if wall.progressTab {
+                    if app.desk.parallel != nil {
+                        Action("全屏","arrow.up.left.and.arrow.down.right",.primary) { wall.toggleFullScreen() }
+                    }
+                } else if wall.sharingTab {
                     Tag(title:wall.onDemand ? "按长期授权接入" : wall.sending ? "已连接" : "仅限本次会话",color:wall.sending ? .sea:.accentInk)
                 } else {
                     if !wall.available.isEmpty {
@@ -45,8 +51,9 @@ struct WallScreen: View {
                     }
                 }
             }
-            if let message = wall.error { Hint(text:message,icon:"exclamationmark.triangle",color:.ochre) }
-            if wall.sharingTab { shareControls }
+            if let message = wall.error,!wall.progressTab { Hint(text:message,icon:"exclamationmark.triangle",color:.ochre) }
+            if wall.progressTab { ParallelBoard() }
+            else if wall.sharingTab { shareControls }
             else {
                 if !wall.feeds.isEmpty {
                     WallStage(wall:wall,immersive:false)
@@ -87,7 +94,7 @@ struct WallScreen: View {
                 }
             }
         }
-        .onAppear { wall.reloadScreens() }
+        .onAppear { if !wall.progressTab { wall.reloadScreens() } }
         .onChange(of:wall.sharingTab) { _,_ in wall.error = nil }
     }
     private var emptyWall: some View {

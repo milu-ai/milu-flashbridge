@@ -4,7 +4,7 @@ import Darwin
 /// String values are serialized. Adding a new right must never grant it to an
 /// existing device. Pairing alone gives no recurring permissions.
 public enum DeviceRight: String, Codable, CaseIterable, Identifiable {
-    case monitor, manage, receive, compute, backup, ai, view, control, roaming, internet, mediaDelivery
+    case monitor, manage, receive, compute, backup, ai, view, control, roaming, internet, mediaDelivery, textDelivery
     public var id: Self { self }
     public var label: String {
         switch self {
@@ -19,6 +19,7 @@ public enum DeviceRight: String, Codable, CaseIterable, Identifiable {
         case .roaming: return "接收键鼠漫游"
         case .internet: return "使用本机网络"
         case .mediaDelivery: return "发送媒体任务免确认"
+        case .textDelivery: return "分发长文免确认"
         }
     }
     public static let workstation: Set<Self> = [.monitor,.manage,.receive,.compute,.backup,.ai,.view,.control,.roaming]
@@ -188,7 +189,9 @@ public struct AccessSummary: Codable,Equatable {
     public let folder: Bool
     public let website: Bool
     public init(grant: SavedAccess?,paused:Bool,screen:WallShare? = nil,displays:[RoamDisplay] = [],unavailable:String? = nil,inputIssue:String? = nil) {
-        revision = grant?.revision;rights = grant?.policy.rights ?? []
+        // The text delivery preference is local only. Do not put new enum
+        // values in a v1 access summary received by older peers.
+        revision = grant?.revision;rights = (grant?.policy.rights ?? []).subtracting([.textDelivery])
         self.screen = screen; self.displays = displays;self.paused = paused
         self.unavailable = unavailable; self.inputIssue = inputIssue
         folder = grant?.policy.folder != nil;website = grant?.policy.website != nil
@@ -230,11 +233,12 @@ extension MeshNode {
     /// independently doing for that peer in the opposite direction.
     public func stopUsingAccess(from id:String) {
         queue.async { [self] in
+            excludeParallel(id,reason:"已放弃对方授权")
             for copy in Array(work.copies.values) where copy.info.destination == id {
                 endCopy(copy,error:"已放弃备份权限")
             }
             for task in Array(work.inference.values) where task.peer == id && task.item != nil {
-                finishAI(task.key,error:"已放弃远端 AI 权限")
+                stopInference(task.key,reason:"已放弃远端 AI 权限")
             }
             for site in Array(work.web.offers.values) where !site.publishing && site.peer == id {
                 removeWeb(site.id)
@@ -245,7 +249,7 @@ extension MeshNode {
 
     /// Cancels inbound work even when a GUI request is still queued. A peer
     /// may relinquish only privileges tied to its authenticated identity.
-    public func stopAccess(to id:String,files:Bool,folder:Bool,website:Bool,matchingPort:Int? = nil,media:Bool = false) {
+    public func stopAccess(to id:String,files:Bool,folder:Bool,website:Bool,matchingPort:Int? = nil,media:Bool = false,text:Bool = false) {
         queue.async { [self] in
             if folder { closeFolder(id) }
             if website {
@@ -254,6 +258,7 @@ extension MeshNode {
                 }
             }
             if media { stopMediaDelivery(to:id) }
+            if text,work.parallel?.info.kind.usesAI == true { excludeParallel(id,reason:"已停止向此设备分发长文") }
             if files {
                 for flow in Array(flows.values) where flow.info.peerID == id && flow.info.incoming && !flow.info.test && flow.callback == nil && !flow.info.status.finished {
                     cancelInternal(flow,reason:"本机已收回文件接收权限",notify:true)

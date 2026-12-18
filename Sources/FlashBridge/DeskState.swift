@@ -23,6 +23,9 @@ struct SavedVersion: Identifiable, Codable {
 }
 
 struct DeskState {
+    var parallel: ParallelBatch?
+    var draft = ParallelDraft()
+    var parallelBusy: Bool { parallel?.phase.ended == false }
     var drive:DriveCheck?
     var driveProgress = 0.0
     var drives = [DriveResult]()
@@ -64,7 +67,7 @@ struct DeskState {
     var activeJobs: [MediaJob] { jobs.filter { !$0.phase.complete } }
     var activeCopies: [SnapshotInfo] { snapshots.filter { !$0.phase.complete } }
     var busy: Bool {
-        drive != nil || !serving.isEmpty || answers.contains(where:\.pending) || !activeJobs.isEmpty || !activeCopies.isEmpty || restoring != nil
+        parallelBusy || drive != nil || !serving.isEmpty || answers.contains(where:\.pending) || !activeJobs.isEmpty || !activeCopies.isEmpty || restoring != nil
     }
     static func folder(_ name: String) -> URL {
         let base = FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask)[0]
@@ -111,10 +114,11 @@ extension AppState {
             updatePower()
         }
         guard !samplingReport, now >= nextReport, !localID.isEmpty else { return }
-        let active = section == .control || desk.granted.contains { $0.value.monitor && previousConnection($0.key) }
+        let active = section == .control || section == .compute || desk.parallelBusy || desk.granted.contains { $0.value.monitor && previousConnection($0.key) }
         nextReport = now.addingTimeInterval(active ? 3 : 12)
         samplingReport = true
-        let jobs = desk.activeJobs.filter { $0.worker == localID }.count + desk.serving.count
+        let runsHere = desk.parallel?.workers.contains { $0.id == localID && $0.busy } == true
+        let jobs = (runsHere ? 1:0) + desk.activeJobs.filter { $0.worker == localID }.count + desk.serving.count
             + desk.answers.filter { $0.peerID == localID && $0.pending }.count
         let awake = !desk.awakeUntil.isEmpty || (self.awake && (sending || state != .off))
         let sampler = reportSampler
@@ -163,6 +167,7 @@ extension AppState {
 
     func handleWork(_ event:WorkEvent) {
         switch event {
+        case .parallel(let value): receiveParallel(value)
         case .access(let id,let message): handleAccess(message,from:id);return
         case .wall(let event):wall.event(event);return
         case .roaming(let event):roamer.event(event);return
@@ -184,7 +189,7 @@ extension AppState {
             else { desk.jobs.insert(item,at:0) }
             if item.phase.complete {
                 if desk.jobs.count > 600,let index = desk.jobs.lastIndex(where:{ $0.phase.complete }) { desk.jobs.remove(at:index) }
-                if desk.activeJobs.isEmpty {
+                if desk.activeJobs.isEmpty && !item.assisting {
                     if case .failed(let reason) = item.phase { tell("最后一项处理失败 · "+reason,warning:true) }
                     else { tell("媒体队列已结束，可在媒体工坊查看结果") }
                 }

@@ -21,6 +21,10 @@ public struct LanguageConfig:Codable,Equatable,Sendable {
     public init(service:LanguageBackend = .apple,port:Int = 0,model:String = "") {
         self.service = service;self.port = port;self.model = model
     }
+    public var configured:Bool {
+        service == .apple ? LocalLanguage.appleStatus == nil :
+            (1024...65535).contains(port) && !model.isEmpty && !model.lowercased().contains(":cloud")
+    }
     public var label:String {
         if service == .apple { return service.rawValue }
         return service.rawValue + (model.isEmpty ? " · 待配置" : " · " + TextSafety.label(model,limit:70))
@@ -150,6 +154,7 @@ private enum Inference:Codable {
 }
 
 final class InferenceTask {
+    var batch: UUID?
     let key:UUID
     let peer:String
     let start = Date()
@@ -161,12 +166,16 @@ final class InferenceTask {
 extension MeshNode {
     public func localEngine(_ config:LanguageConfig) {
         queue.async { [self] in
+            if work.ai != config,work.parallel?.info.kind.usesAI == true {
+                excludeParallel(identity.deviceID,reason:"本机模型已更改")
+            }
             work.ai = config
             for peer in peers.values { announceEngine(peer) }
         }
     }
     func announceEngine(_ peer:Peer) {
-        peer.transmit("ai",Inference.engine(work.access[peer.info.id]?.ai == true ? work.ai.label:nil))
+        let available = work.access[peer.info.id]?.ai == true && work.ai.configured
+        peer.transmit("ai",Inference.engine(available ? work.ai.label:nil))
     }
     public func ask(_ question:String,history:[ChatTurn],worker:String) {
         queue.async { [self] in
@@ -186,6 +195,16 @@ extension MeshNode {
         }
     }
 
+    func requestParallelAI(_ key:UUID, batch:UUID, question:String, worker:String) {
+        let local = worker == identity.deviceID
+        let item = Answer(id:key,peerID:worker,question:question,engine:local ? work.ai.label : work.engines[worker] ?? "远程模型")
+        let request = InferenceTask(key,peer:worker,item:item)
+        request.batch = batch
+        work.inference[key] = request
+        if local { runAI(key,question:question,history:[]) }
+        else { peers[worker]?.transmit("ai", Inference.request(key,question,[])) }
+    }
+
     private func runAI(_ key:UUID,question:String,history:[ChatTurn]) {
         guard let pending = work.inference[key] else { return }
         let config = work.ai
@@ -203,9 +222,13 @@ extension MeshNode {
     }
     public func cancelAI(_ key:UUID) {
         queue.async { [self] in
-            if let entry = work.inference[key],entry.item != nil { peers[entry.peer]?.transmit("ai",Inference.cancel(key)) }
-            finishAI(key,error:"已停止")
+            stopInference(key,reason:"已停止")
         }
+    }
+
+    func stopInference(_ key:UUID,reason:String) {
+        if let entry = work.inference[key],entry.item != nil { peers[entry.peer]?.transmit("ai",Inference.cancel(key)) }
+        finishAI(key,error:reason)
     }
 
     func finishAI(_ key:UUID,answer:String? = nil,error:String? = nil) {
@@ -213,7 +236,9 @@ extension MeshNode {
         if error != nil { entry.task?.cancel() }
         if var item = entry.item {
             item.duration = Date().timeIntervalSince(entry.start)
-            item.output = answer;item.error = error;workEvent(.answer(item))
+            item.output = answer;item.error = error
+            if let batch = entry.batch { parallelAnswer(batch, item:item) }
+            else { workEvent(.answer(item)) }
         } else {
             if let answer { peers[entry.peer]?.transmit("ai",Inference.output(key,answer)) }
             else { peers[entry.peer]?.transmit("ai",Inference.issue(key,"节点推理失败，请在对方检查模型与服务状态")) }
@@ -226,6 +251,9 @@ extension MeshNode {
         switch try JSONDecoder().decode(Inference.self,from:data) {
         case .engine(let label):
             let active = work.remote[id]?.ai == true ? label.map { TextSafety.label($0,limit:110) }:nil
+            if let previous = work.engines[id], previous != active, work.parallel?.info.kind.usesAI == true {
+                excludeParallel(id,reason:"对方更改或关闭了模型")
+            }
             work.engines[id] = active; workEvent(.engine(id,active))
         case .request(let key,let text,let history):
             guard work.access[id]?.ai == true, work.inference[key] == nil,work.inference.count < 4,

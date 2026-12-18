@@ -44,6 +44,9 @@ private enum JobSignal:Codable {
 
 /// Mutable fields are confined to MeshNode.queue. The render task only reads captured values.
 final class RenderWork: @unchecked Sendable {
+    var batch: UUID?
+    var inputStamp: SourceStamp?
+    var resultLimit: Int64?
     var item:MediaJob
     var choices:[String]
     let folder:URL
@@ -107,6 +110,7 @@ extension MeshNode {
     }
 
     func stopMediaDelivery(to id:String) {
+        if work.parallel?.info.kind.usesAI == false { excludeParallel(id,reason:"已停止向此设备分发素材") }
         for job in Array(work.renders.values) where !job.item.assisting && job.choices.contains(id) {
             job.choices.removeAll { $0 == id }
             if job.item.worker == id || (job.item.worker == nil && job.choices.isEmpty) {
@@ -142,12 +146,21 @@ extension MeshNode {
     private func update(_ job: RenderWork,_ phase:JobPhase,_ fraction:Double) {
         guard work.renders[job.item.id] === job else { return }
         job.item.phase = phase; job.item.progress = min(1,max(0,fraction))
-        job.lastUpdate = Date(); workEvent(.job(job.item))
+        job.lastUpdate = Date()
+        publishJob(job)
+    }
+
+    private func publishJob(_ job:RenderWork) {
+        if let batch = job.batch { parallelMedia(batch, item:job.item) }
+        else { workEvent(.job(job.item)) }
     }
 
     private func render(_ job:RenderWork) {
         guard let input = job.item.file else { endJob(job,error:"没有可用的源文件"); return }
         do {
+            if let stamp = job.inputStamp, try ParallelSource.stamp(input) != stamp {
+                throw BridgeError("源文件在排队期间已修改")
+            }
             let target:URL
             if job.item.assisting { target = job.folder }
             else { target = try LocalFiles.scratch("Render",under:job.folder); job.temporary = target }
@@ -178,6 +191,9 @@ extension MeshNode {
         guard work.renders[job.item.id] === job else { return }
         do {
             job.task = nil
+            if let stamp = job.inputStamp, let source = job.item.file, try ParallelSource.stamp(source) != stamp {
+                throw BridgeError("处理期间源文件已修改")
+            }
             guard let size = try file.resourceValues(forKeys:[.fileSizeKey]).fileSize else { throw BridgeError("结果文件不可用") }
             job.item.resultSize = Int64(size)
             if job.item.assisting,let peer = peers[job.item.origin] {
@@ -238,7 +254,7 @@ extension MeshNode {
                   job.item.phase == .proposing,let source = job.item.file else { return }
             update(job,.uploading,0)
             do {
-                try push(source,token:job.inputToken,name:job.item.name,to:peer) { [weak self,weak job] flow in
+                try push(source,token:job.inputToken,name:job.item.name,to:peer,expected:job.inputStamp) { [weak self,weak job] flow in
                     if let job { self?.routeProgress(job,flow:flow,returning:false) }
                 }
             } catch { endJob(job,error:error.localizedDescription) }
@@ -250,6 +266,7 @@ extension MeshNode {
             guard let job = work.renders[key], !job.item.assisting,job.item.worker == id,
                   [.processing,.uploading].contains(job.item.phase),bytes > 0,bytes < 4_000_000_000_000 else { return }
             do {
+                if let limit = job.resultLimit, bytes > limit { throw BridgeError("返回分片过大") }
                 job.item.resultSize = bytes; job.outputToken = token
                 try reserve(token,from:peer,name:job.item.recipe.outputName(job.item.name),size:bytes,at:job.folder) { [weak self,weak job] flow in
                     if let job { self?.routeProgress(job,flow:flow,returning:true) }
@@ -274,7 +291,8 @@ extension MeshNode {
 
     func endJob(_ job:RenderWork,error:String? = nil,notify:Bool = true) {
         let id = job.item.id
-        guard work.renders.removeValue(forKey:id) != nil else { return }
+        guard work.renders[id] === job else { return }
+        work.renders[id] = nil
         work.renderOrder.removeAll { $0 == id }
         job.task?.cancel(); job.task = nil
         cancelManaged(job.inputToken)
@@ -287,7 +305,7 @@ extension MeshNode {
         } else { job.item.phase = .finished; job.item.progress = 1 }
         if let temp = job.temporary { try? FileManager.default.removeItem(at:temp) }
         if job.item.assisting { job.item.file = nil }
-        workEvent(.job(job.item))
+        publishJob(job)
         // Wait for the receiver's file acknowledgement to leave before issuing
         // another job to this worker.
         queue.asyncAfter(deadline:.now()+0.08) { [weak self] in self?.scheduleMedia() }

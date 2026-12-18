@@ -189,7 +189,7 @@ final class RoamController:ObservableObject {
     func start() {
         guard !running,let app,let mesh = app.mesh else { return }
         guard !receiver || (!app.access.restricted && app.desktopIssue == nil) else { error = "请先恢复本机授权并解锁桌面";return }
-        guard !app.wall.ownsInput else { error = "请先结束监看大屏的屏幕共享或键鼠控制";return }
+        guard !app.wall.ownsInput else { error = "请先结束任务大屏的屏幕共享或键鼠控制";return }
         refreshScreens();refreshPermission()
         guard permitted else { error = "请先在系统设置中授予所需权限";return }
         guard !quartz.secure else { error = "系统正处于安全输入状态，请离开密码框后重试";return }

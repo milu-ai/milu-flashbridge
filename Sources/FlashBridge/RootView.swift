@@ -11,8 +11,10 @@ private struct RootPresentation: View {
     @ObservedObject var wall:WallController
     var body: some View {
         if wall.fullScreen {
-            WallStage(wall:wall,immersive:true)
-                .frame(minWidth:965,minHeight:636).ignoresSafeArea()
+            Group {
+                if wall.progressTab { ParallelFullScreen(wall:wall) }
+                else { WallStage(wall:wall,immersive:true) }
+            }.frame(minWidth:965,minHeight:636).ignoresSafeArea()
         } else { WorkspaceView() }
     }
 }
@@ -22,7 +24,7 @@ private struct WorkspaceView: View {
     var body: some View {
         GeometryReader { layout in
         HStack(spacing:0) {
-            Sidebar(compact:layout.size.height < 695).frame(width:198)
+            Sidebar(compact:layout.size.height < 725).frame(width:198)
             Rectangle().fill(Color.hairline).frame(width:0.75)
             VStack(spacing:0) {
                 TopBar()
@@ -37,6 +39,7 @@ private struct WorkspaceView: View {
                         case .transfer: TransferScreen()
                         case .roam: RoamingScreen(controller:app.roamer)
                         case .wall: WallScreen(wall:app.wall,stageHeight:max(382,min(850,layout.size.height-195)))
+                        case .compute: ParallelScreen()
                         case .control: ControlScreen()
                         case .backup: BackupScreen()
                         case .studio: MediaScreen()
@@ -98,6 +101,7 @@ private struct Sidebar: View {
                 row(.transfer)
                 label("工作空间")
                 row(.roam)
+                row(.compute)
                 row(.wall)
                 row(.control)
                 row(.backup)
@@ -148,7 +152,7 @@ private struct Sidebar: View {
     }
     private func label(_ name:String) -> some View {
         Text(name).font(.system(size:11.5,weight:.semibold)).foregroundStyle(Color.muted)
-            .frame(maxWidth:.infinity,alignment:.leading).padding(.leading,14).padding(.top,9).padding(.bottom,2)
+            .frame(maxWidth:.infinity,alignment:.leading).padding(.leading,14).padding(.top,compact ? 6:9).padding(.bottom,2)
     }
     private func row(_ id:SectionID) -> some View {
         let selected = app.section == id
@@ -156,6 +160,7 @@ private struct Sidebar: View {
             switch id {
             case .overview: return app.pending.count
             case .transfer: return app.fileOffers.count
+            case .compute: return app.desk.parallelBusy ? 1:0
             case .studio: return app.desk.activeJobs.count
             case .backup: return app.desk.activeCopies.count
             case .ai: return app.desk.serving.count + app.desk.answers.filter(\.pending).count
@@ -177,7 +182,7 @@ private struct Sidebar: View {
                     Text("\(badge)").font(.system(size:11,weight:.bold)).foregroundStyle(.white)
                         .padding(.horizontal,6).frame(minHeight:18).background(Color.bridgeBlue,in:Capsule())
                 }
-            }.padding(.horizontal,12).frame(height:compact ? 29:33)
+            }.padding(.horizontal,12).frame(height:compact ? 27:33)
             .foregroundStyle(selected ? Color.accentInk : Color.ink.opacity(0.82))
             .background(selected ? Color.bridgeBlue.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:10,style:.continuous))
         }.buttonStyle(Tap(hover:selected ? .clear : Color.muted.opacity(0.08)))
