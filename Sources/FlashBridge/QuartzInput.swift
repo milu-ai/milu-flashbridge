@@ -133,6 +133,19 @@ final class QuartzPlayback {
         event.post(tap:.cghidEventTap)
     }
     func position() { post(CGEvent(mouseEventSource:source,mouseType:.mouseMoved,mouseCursorPosition:pointer.point,mouseButton:.left),flags:0) }
+    /// The wall maps an image position absolutely, without crossing edges.
+    func place(_ location:WallPoint,flags:UInt64) {
+        guard location.valid else { return }
+        let prior = pointer.point
+        pointer.place(location)
+        let held = pointer.buttons.min()
+        let type:CGEventType = held == nil ? .mouseMoved : held == 0 ? .leftMouseDragged : held == 1 ? .rightMouseDragged:.otherMouseDragged
+        let motion = CGEvent(mouseEventSource:source,mouseType:type,mouseCursorPosition:pointer.point,
+                             mouseButton:CGMouseButton(rawValue:UInt32(held ?? 0)) ?? .left)
+        motion?.setIntegerValueField(.mouseEventDeltaX,value:Int64(pointer.point.x-prior.x))
+        motion?.setIntegerValueField(.mouseEventDeltaY,value:Int64(pointer.point.y-prior.y))
+        post(motion,flags:flags)
+    }
     func input(_ event:RoamInput) -> Double? {
         guard event.valid else { return nil }
         let flags = event.flags

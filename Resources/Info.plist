@@ -9,8 +9,8 @@
     <key>CFBundleExecutable</key><string>FlashBridge</string>
     <key>CFBundleIdentifier</key><string>cn.flashbridge.desktop</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleShortVersionString</key><string>2.1.0</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>2.2.0</string>
+    <key>CFBundleVersion</key><string>5</string>
     <key>MiluPrerelease</key><string>beta.1</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -21,7 +21,7 @@
     <key>NSBonjourServices</key>
     <array><string>_flashbridge._tcp</string></array>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>在雷雳网桥上发现和连接附近的 Mac，用于配对、共享网络、传输文件与键鼠漫游。</string>
+    <string>在雷雳网桥上发现和连接附近的 Mac，用于配对、一键网络共享、传输文件、监看大屏与键鼠漫游。</string>
     <key>NSDownloadsFolderUsageDescription</key>
     <string>将接收的文件、媒体成品和授权的备份写入你选择的目录或「下载」。</string>
     <key>NSDocumentsFolderUsageDescription</key><string>读取你选择的素材或项目，并将接收文件、媒体成品和备份写入指定位置。</string>

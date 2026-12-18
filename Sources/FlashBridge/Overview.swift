@@ -7,17 +7,17 @@ struct Overview: View {
         VStack(alignment:.leading,spacing:17) {
             Hero()
             HStack(spacing:13) {
-                Shortcut(symbol:"globe", color:.bridgeBlue,title:"一键上网",
-                         subtitle:app.state == .off ? "共享或接入网络" : app.state.label) {
+                Shortcut(symbol:"globe", color:.bridgeBlue,title:"一键网络共享",
+                         subtitle:app.state == .off ? "共享本机或接入上网" : app.state.label) {
                     if app.availableHosts.count == 1 && app.state == .off { app.connectInternet() }
+                    else if app.availableHosts.isEmpty && app.state == .off && app.canStart { app.startHost() }
                     app.section = .internet
                 }
                 Shortcut(symbol:"folder.fill",color:.sea,title:"发送文件",subtitle:"文件、文件夹与文字") {
                     if !app.paired.isEmpty { app.pickFiles() } else { app.section = .transfer }
                 }
-                Shortcut(symbol:"speedometer",color:.iris,title:"链路测速",subtitle:"检测实际传输速度") {
-                    if let target = app.selected { app.mesh?.benchmark(target.id) }
-                    app.section = .ports
+                Shortcut(symbol:"rectangle.split.2x2.fill",color:.iris,title:"监看大屏",subtitle:"多屏同看与远程控制") {
+                    app.section = .wall
                 }
             }.fixedSize(horizontal:false,vertical:true)
             if !app.fileOffers.isEmpty {
@@ -54,12 +54,12 @@ private struct Hero: View {
             if app.state == .sharing { return "正在通过 \(app.uplink) 共享网络，已有 \(app.guests.count) 台 Mac 接入。" }
             if let host = app.state.hostID { return "上网出口 · \(app.displayName(host))" }
             if let host = app.availableHosts.first { return "\(host.name) 提供了网络共享，可以直接接入。" }
-            return "设备已配对，可共享网络或在多机中控分配权限。"
+            return "可一键共享网络、互传文件或同时查看多台 Mac 的屏幕。"
         }
         if !app.pending.isEmpty { return "在两台 Mac 上核对六位数字，再确认配对。" }
         if app.machine.bridge == nil && !app.loadingHardware { return "在系统设置的「网络」中添加或启用雷雳网桥。" }
         if app.machine.bridge?.ready == true { return "请在另一台 Mac 上打开麋鹿闪桥，并允许访问本地网络。" }
-        return "用雷雳线连接两台 Mac，在两端打开麋鹿闪桥。"
+        return "用雷雳线连接多台 Mac，即可一键共享网络。"
     }
     var body: some View {
         ZStack(alignment:.leading) {

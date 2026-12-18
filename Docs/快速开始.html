@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>麋鹿闪桥 2.1 · 快速开始</title>
+<title>麋鹿闪桥 2.2 · 快速开始</title>
 <style>
 :root{--paper:#f3f5fa;--ink:#19243a;--muted:#5b6980;--blue:#175bd5;--line:#dfe5ef;--card:white}
 @media(prefers-color-scheme:dark){:root{--paper:#161920;--ink:#f4f6fb;--muted:#bbc5d7;--blue:#8fbaff;--line:#393f4a;--card:#242834}}
@@ -26,8 +26,8 @@ aside{font-size:15px}aside p+p{margin-top:11px}footer{font-size:13px;color:var(-
 <main>
 <header>
 <div class="eyebrow">麋鹿闪桥 &nbsp; MILU FLASHBRIDGE &nbsp; / &nbsp; 快速开始</div>
-<h1>在两三台 Mac 之间切换键鼠、共享网络和素材</h1>
-<p>适用于 macOS 14 及以上的 Apple 芯片和 Intel Mac。传输、备份和媒体处理可以离线运行。</p>
+<h1>多台 Mac 一键网络共享，雷雳直连</h1>
+<p>用一块大屏监看和控制多台 Mac，或使用一套键鼠跨屏操作。支持 macOS 14 及以上的 Apple 芯片和 Intel Mac。</p>
 <div class="diagram" role="img" aria-label="B 和 C 分别用一根雷雳线直连有网络的 A">
 <div class="node"><svg aria-hidden="true" width="70" height="47" viewBox="0 0 70 47" fill="none" stroke="white" stroke-width="2.6"><rect x="9" y="4" width="52" height="35" rx="4"/><path d="M3 42h64" stroke-linecap="round"/></svg>Mac B · 接收端</div>
 <div class="line"></div>
@@ -35,23 +35,31 @@ aside{font-size:15px}aside p+p{margin-top:11px}footer{font-size:13px;color:var(-
 <div class="line"></div>
 <div class="node"><svg aria-hidden="true" width="70" height="47" viewBox="0 0 70 47" fill="none" stroke="white" stroke-width="2.6"><rect x="9" y="4" width="52" height="35" rx="4"/><path d="M3 42h64" stroke-linecap="round"/></svg>Mac C · 可选</div>
 </div>
-<p>两台用一根线，三台用两根线。B 和 C 分别接 A，不要再用第三根线把 B 和 C 接成环路。</p>
+<p>接线示例中，其他 Mac 各用一根雷雳线连接有网的 A。根据实际端口数量连接，避免首尾相接形成环路。</p>
 </header>
 <article>
 <h2>从你的桌面开始</h2>
-<section><span class="num">A</span><div><h3>多屏桌面与 Mac mini 用户</h3><p>如果每台 Mac 都有显示器，先试键鼠漫游。只有一块屏幕或需要查看无屏主机的桌面时，请使用系统屏幕共享。</p></div></section>
+<section><span class="num">A</span><div><h3>多屏桌面与 Mac mini 用户</h3><p>需要把各台 Mac 画面集中到同一显示器时，先试监看大屏。每台 Mac 都有自己的显示器时，也可选择键鼠漫游。没有可捕获显示器的设备可试 macOS 屏幕共享。</p></div></section>
 <section><span class="num">B</span><div><h3>剪辑师、摄影师和设计师</h3><p>先用传输中心发送素材，再由媒体工坊分配转码或图像任务。重要项目请另外保存原件和多个备份版本。</p></div></section>
 <section><span class="num">C</span><div><h3>本地开发和 AI 用户</h3><p>可以借用另一台 Mac 已安装的模型，也可定向分享 HTTP 站点。单机即可使用离线摘要、媒体处理、项目备份和硬盘测速。</p></div></section>
 </article>
 <article>
-<h2>第一次使用</h2>
+<h2>第一次使用 · 一键网络共享</h2>
 <section><span class="num">1</span><div><h3>每台 Mac 安装同一版本</h3><p>把「麋鹿闪桥.app」拖到各自的「应用程序」文件夹，再打开。此版本采用本地签名，未经 Apple 公证。若系统拦截，请先核对来源。确认可信后，可在「系统设置 → 隐私与安全性」查看该 App 的打开选项。无需关闭系统安全保护。</p></div></section>
 <section><span class="num">2</span><div><h3>接线并配对</h3><p>使用雷雳 3、4 或 5 数据线，普通 USB-C 充电线无法替代。解锁两端，按系统提示允许配件、本地网络及麋鹿闪桥的传入连接。在「连接概览」点<strong>配对</strong>，确认两端显示相同的六位数。A 与 B、A 与 C 分别确认一次。</p></div></section>
 <section><span class="num">3</span><div><h3>在 A 点「共享本机网络」</h3><p>A 先通过 Wi-Fi 或以太网上网。打开麋鹿闪桥的「网络共享」，点<strong>共享本机网络</strong>并在系统窗口授权。只需一台主机，不要同时开启 macOS 自带的互联网共享。</p></div></section>
-<section><span class="num">4</span><div><h3>在 B 和 C 各点一次「一键上网」</h3><p>选中 A 并按系统提示授权。接入后，点<strong>检查上网</strong>可通过 Apple 测试页验证 IPv4、DNS 和 HTTPS。A 可以单独暂停某一台设备的网络。</p></div></section>
+<section><span class="num">4</span><div><h3>在其他 Mac 点「一键上网」</h3><p>选中 A 并按系统提示授权。接入后，点<strong>检查上网</strong>可通过 Apple 测试页验证 IPv4、DNS 和 HTTPS。A 可以单独暂停某一台设备的网络。</p></div></section>
 </article>
 <article>
-<h2>一套键鼠，左右切换两三台 Mac</h2>
+<h2>监看大屏 · 全屏查看与点选控制</h2>
+<section><span class="num">1</span><div><h3>从要显示画面的设备发出邀请</h3><p>各台 Mac 使用 2.2 或更高版本。到「监看大屏 → 共享本机屏幕」，选定 A 的名称与指纹，选择一块显示器。默认仅查看。需要远程操作时，单独勾选「本次允许对方操作键盘和鼠标」。关闭私密窗口和通知后点<strong>开始共享</strong>。</p></div></section>
+<section><span class="num">2</span><div><h3>在共享端授权</h3><p>在「系统设置 → 隐私与安全性」允许屏幕录制。如需控制，还要允许辅助功能。按系统提示重新打开应用，再开始共享。对方接入后，共享端顶部会显示查看者和停止按钮。应用不采集声音，不保存录像，查看者仍可能自行录制。</p></div></section>
+<section><span class="num">3</span><div><h3>在 A 接入多台 Mac</h3><p>选择「监看大屏 → 查看多台设备」，点击<strong>全部接入</strong>或逐台接入。点<strong>全屏</strong>隐藏侧栏，点一幅画面放大。标注「可控制」的设备在确认后接收键鼠。标注「仅查看」的设备只放大画面。点击画面黑边不会发送鼠标操作。</p></div></section>
+<section><span class="num">4</span><div><h3>退出与收回</h3><p>在查看端按 <kbd>Esc</kbd> 回到多屏，点「退出全屏」恢复窗口。「释放控制」保留观看。「断开此屏」只结束对应设备。共享端可随时点「停止共享」，授权控制后也可按 <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Esc</kbd> 或在受控时点击本机鼠标。停止后需要重新邀请。</p></div></section>
+<p>每台共享端每次只向一台指定 Mac 共享一块屏幕。当前应用最多连接 8 个对端。共享上网的 IPv4 地址池可供 5 台客户机同时使用。实际规模受可用雷雳端口、线材和负载影响，预发布版仍需多机实测。</p>
+</article>
+<article>
+<h2>一套键鼠，跨多台 Mac 漫游</h2>
 <section><span class="num">1</span><div><h3>选一台主控 A</h3><p>把鼠标和键盘连在 A。所有参与设备都需要运行 2.1 版或更高版本，已配对并登录到桌面。建议试用时保留另一套可用键鼠。每台 Mac 显示自己的桌面，画面不会被转发。</p></div></section>
 <section><span class="num">2</span><div><h3>在 B、C 允许接收</h3><p>到「键鼠漫游 → 接收控制」选 A，确认名称和指纹。只向可信的人开放。点「检查并授权」，在系统的「隐私与安全性」中允许辅助功能，按提示重启应用，再点「允许接收控制」。这项授权独立于多机中控，只在当前连接有效。</p></div></section>
 <section><span class="num">3</span><div><h3>在 A 摆放屏幕</h3><p>选择「使用本机键鼠」，按提示授予辅助功能和必要的输入监控权限。选择本机出发屏，再按桌面实际摆放，将 B 和 C 分配到左、右、上、下四个位置。每个方向一台，目标 Mac 有多屏时可选入口屏幕。支持调节速度和避开四角。</p></div></section>
@@ -96,10 +104,10 @@ aside{font-size:15px}aside p+p{margin-top:11px}footer{font-size:13px;color:var(-
 <p><strong>拷贝速度偏低</strong>　先在「雷雳端口」做 128 MiB 加密链路测速，再对源盘和目标盘分别点「选目录测速」。对照发送端读取、链路和接收端写入速度。测速使用临时文件，不触及已有文件。目录里小文件的数量也会影响速度。</p>
 <p><strong>找不到另一台 Mac</strong>　先在「连接诊断」检查链路。系统「网络」中应有雷雳网桥，建议 IPv4 使用 DHCP，IPv6 设为自动。可按 <kbd>⌘R</kbd> 重新扫描，或在对方窗口左下角点本机名称复制地址，再在本机点「手动连接」。</p>
 <p><strong>能传文件，不能上网</strong>　确认 A 本身能上网且有 IPv4 DNS。VPN、企业网络策略、需要网页登录的 Wi-Fi 或自定义防火墙可能阻止共享。先结束麋鹿闪桥共享，再按需使用系统的互联网共享。</p>
-<p><strong>如何退出</strong>　关闭窗口会保持运行。点「断开网络」「停止共享」或按 <kbd>⌘Q</kbd> 退出，正常情况下会移除临时设置。若强制终止网络助手导致残留，重启相应的 Mac 可清除本次临时网络状态。</p>
+<p><strong>如何退出</strong>　关闭查看端窗口会结束监看。其他后台任务和本机屏幕共享可继续运行，请用顶部提示或菜单栏停止共享。点「断开网络」「停止共享」或按 <kbd>⌘Q</kbd> 退出，正常情况下会移除临时设置。若强制终止网络助手导致残留，重启相应的 Mac 可清除本次临时网络状态。</p>
 <p><strong>使用范围</strong>　仅在可信的物理链路上启用共享。文件和文字在麋鹿闪桥中加密传输。系统上网使用普通 IPv4 转发，主机可能看到未加密的内容。IPv6、代理和更具体的路由仍可能使用原网络。</p>
 </aside>
-<footer>麋鹿闪桥 2.1.0 Beta 1 · MIT · 本页可离线阅读</footer>
+<footer>麋鹿闪桥 2.2.0 Beta 1 · MIT · 本页可离线阅读</footer>
 </main>
 </body>
 </html>

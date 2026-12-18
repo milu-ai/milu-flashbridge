@@ -2,16 +2,17 @@
 
 # Milu FlashBridge · 麋鹿闪桥
 
-[简体中文](README.md) · [Download the beta](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.1.0-beta.1) · [MIT license](LICENSE)
+[简体中文](README.md) · [Download the beta](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.2.0-beta.1) · [MIT license](LICENSE)
 
-Use one keyboard and mouse across two or three Macs connected with Thunderbolt cables. Send files, share an IPv4 connection, distribute media jobs, back up project folders, run inference on a selected Mac, or share a local development site with a trusted peer. The application is built with SwiftUI and AppKit. The user interface is in Simplified Chinese.
+**One-click internet sharing for multiple Macs over Thunderbolt.** Watch multiple desktops on a full-screen wall, select an authorized Mac to control it, or move a keyboard and mouse between displays. Send files, distribute media jobs, back up project folders, run inference on a selected Mac, or share a local development site with a trusted peer. The application is built with SwiftUI and AppKit. The user interface is in Simplified Chinese.
 
-![Simulated three-Mac layout](Docs/images/roaming.png)
+![Full-screen monitoring wall with simulated desktops](Docs/images/wall.png)
 
-**Beta status** — macOS 14 or later. The universal build includes Apple silicon and Intel binaries. Development and testing took place on Apple silicon. The app has an ad hoc signature and has not been notarized by Apple. Hardware testing on multiple physical Macs is still needed for roaming, privileged routing, cable reconnection, and throughput. Keep a second input device available when testing.
+**Beta status** — macOS 14 or later. The universal build includes Apple silicon and Intel binaries. Development and testing took place on Apple silicon. The app has an ad hoc signature and has not been notarized by Apple. Hardware testing on multiple physical Macs is still needed for display capture, remote control, roaming, privileged routing, cable reconnection, and throughput. Keep a second input device available when testing.
 
 ## Who this is for
 
+- **Studios and Mac labs** can follow work on multiple Macs at once and focus a single desktop for remote input.
 - **Multi-display desks** with a MacBook, Mac mini or Mac Studio. Each Mac displays its own desktop. Use macOS Screen Sharing to see a headless machine.
 - **Editors and photographers** who move footage or distribute conversion, proxies, OCR and image work across idle Macs. Each file goes to one worker. The results return to the initiating Mac.
 - **Home labs and small studios** that use selected project snapshots, health reports, idle-sleep prevention, and macOS remote services.
@@ -20,21 +21,22 @@ Use one keyboard and mouse across two or three Macs connected with Thunderbolt c
 
 ## Install
 
-1. Download the universal ZIP and `SHA256SUMS.txt` from the [release](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.1.0-beta.1). Verify the archive in the download directory.
+1. Download the universal ZIP and `SHA256SUMS.txt` from the [release](https://github.com/milu-ai/milu-flashbridge/releases/tag/v2.2.0-beta.1). Verify the archive in the download directory.
 
 ```bash
 grep 'universal.zip$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 2. Extract the ZIP. Move `麋鹿闪桥.app` into Applications on each Mac. If Gatekeeper blocks the app, verify its origin and checksum first. Check the app-specific options under System Settings → Privacy & Security. Keep system protections enabled. Building from the source is another option.
-3. Connect B directly to A with a Thunderbolt 3, 4 or 5 data cable. For three Macs, connect C to another port on A. Avoid cable loops. Unlock each machine, allow the accessories, local network access and incoming connections. Verify the six digits on both screens before confirming pairing.
+3. Use a Thunderbolt 3, 4 or 5 data cable from each client to an available port on the host Mac. Avoid cable loops. Unlock each machine, allow the accessories, local network access and incoming connections. Verify the six digits on both screens before confirming pairing.
 
 ## Choose a task
 
 | Goal | Steps |
 | --- | --- |
+| One-click internet sharing | On A with Wi-Fi or Ethernet, click **共享本机网络**. Other Macs click **一键上网**. Approve the networking changes locally on each Mac. Up to five IPv4 guest addresses are available. Stop sharing when done. IPv6, more specific routes, VPNs and proxies may follow a different path. |
+| Monitor multiple desktops | On each sender, open **监看大屏 → 共享本机屏幕**, choose the viewer and one display, then click **开始共享**. Grant screen recording permission. The optional control checkbox also requires Accessibility. On the viewer, click **全部接入** and **全屏**. Click a tile to zoom in and control it if authorized. Esc returns to the grid. Each sender can stop from the on-screen indicator. The app supports up to eight peers subject to ports and hardware. See the [wall guide](Docs/Wall.md). |
 | Share a mouse and keyboard | On B, open **键鼠漫游 → 接收控制**, select A, grant the required Accessibility permission and allow control. On A, choose **使用本机键鼠**, grant Accessibility and Input Monitoring if requested, select the local display and B's side and entrance screen, then click **开启漫游**. Repeat for C. Move back through the facing edge. Press **Control + Option + Esc** to stop. A physical mouse click on the receiving Mac also takes back control during a session. |
-| Share internet | On A with Wi-Fi or Ethernet, click **共享本机网络**. On B and C click **一键上网**. Each machine requires local administrator approval for networking. Stop sharing when done. IPv6, more specific routes, VPNs and proxies may follow a different path. |
 | Transfer files | Use **传输中心**. Select recipients, then send or drag files. Receivers can accept or decline individually. Both apps must stay running for interrupted ordinary transfers to resume within one hour. |
 | Borrow compute or storage | In **多机中控** on B, grant A the particular permission under **本机授权**. Then select B for a job from A. New grants default to off. Keyboard sharing always has separate, temporary consent. |
 | Try local language models | Open **本地 AI**. Apple models require a supported device, region and macOS 26 or later. A local service can provide unauthenticated OpenAI-compatible model listing and chat endpoints on 127.0.0.1. The service itself may contact external providers. |
@@ -43,6 +45,8 @@ grep 'universal.zip$' SHA256SUMS.txt | shasum -a 256 -c -
 ## Privacy and limitations
 
 The peer connection uses authenticated ephemeral keys and AES-GCM. Keyboard and pointer packets have a separate authenticated TCP stream. A wired link avoids much wireless contention, although cable quality, host load and total bandwidth still matter. The keyboard sends physical key codes only during a confirmed handoff. Return to the local Mac before entering secrets. Only share control with people you trust.
+
+Screen sharing streams the selected display to one paired viewer. Everyone with access to that viewer can see the display, including notifications. The app does not record the stream or capture audio. Stop sharing before entering credentials.
 
 The temporary IPv4 gateway uses ordinary IP forwarding and PF. Application encryption does not extend to all routed traffic. Use HTTPS. Project snapshots skip hidden entries, links, empty folders and common dependency caches. Keep independent backups and verify recovery. See the Chinese guides on [privacy](PRIVACY.md), [testing](Docs/Validation.md) and [architecture](Docs/Architecture.md).
 

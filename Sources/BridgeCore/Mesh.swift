@@ -11,6 +11,7 @@ public struct NearbyMac: Identifiable, Equatable {
     public var confirmedThere: Bool
     public var advanced: Bool = false
     public var inputCapable: Bool = false
+    public var wallCapable: Bool = false
     public var sharingInternet: Bool = false
     public var latency: Double?
     public var ready: Bool { confirmedHere && confirmedThere }
@@ -72,6 +73,7 @@ public final class MeshNode: @unchecked Sendable {
     let queue = DispatchQueue(label: "cn.flashbridge.mesh", qos: .userInitiated)
     let emit: (MeshEvent) -> Void
     let room = RoamRoom()
+    let wall = WallRoom()
     private(set) var discovery: Discovery?
     private var timer: DispatchSourceTimer?
     private var generation = UUID()
@@ -234,11 +236,11 @@ public final class MeshNode: @unchecked Sendable {
     }
 
     private func negotiate(_ socket: SocketHandle, remote: Endpoint, expected id: String?) {
-        guard negotiating.count < 8, peers.count < 8 else { socket.stop(); return }
+        guard negotiating.count < 8 else { socket.stop(); return }
         let token = UUID()
         if let id { awaitingIdentity.insert(id) }
         negotiating[token] = socket
-        let hello = Control(.intro, text: name, details: [model, "FB2", Self.roamProtocol])
+        let hello = Control(.intro, text: name, details: [model, "FB2", Self.roamProtocol, Self.wallProtocol])
         let current = generation
         DispatchQueue.global(qos: .userInitiated).async { [weak self, identity] in
             do {
@@ -246,11 +248,12 @@ public final class MeshNode: @unchecked Sendable {
                 try session.write(hello.packet())
                 let intro = try Control.decode(session.read())
                 guard intro.kind == .intro, let name = intro.text, name.utf8.count <= 512 else { throw BridgeError("设备介绍无效") }
-                if let details = intro.details,details.first == Self.roamProtocol {
+                if let details = intro.details,details.first == Self.roamProtocol || details.first == Self.wallProtocol {
                     let accepted = self?.queue.sync { () -> Bool in
                         guard let self,self.generation == current else { return false }
                         self.negotiating[token] = nil
                         if let id { self.awaitingIdentity.remove(id) }
+                        if details.first == Self.wallProtocol { return id == nil && self.acceptWall(session,from:remote,details:details) }
                         return id == nil && self.acceptRoaming(session,from:remote,details:details)
                     } ?? false
                     if !accepted { session.close() }
@@ -260,7 +263,7 @@ public final class MeshNode: @unchecked Sendable {
                     guard let self, self.generation == current else { return nil }
                     self.negotiating.removeValue(forKey: token)
                     if let id { self.awaitingIdentity.remove(id) }
-                    return self.add(session: session, host: remote.host, name: name, model: intro.details?.first ?? "Mac", advanced: intro.details?.dropFirst().contains("FB2") == true, input: intro.details?.dropFirst().contains(Self.roamProtocol) == true)
+                    return self.add(session: session, host: remote.host, name: name, model: intro.details?.first ?? "Mac", advanced: intro.details?.dropFirst().contains("FB2") == true, input: intro.details?.dropFirst().contains(Self.roamProtocol) == true, screen: intro.details?.dropFirst().contains(Self.wallProtocol) == true)
                 }) else { session.close(); return }
                 self?.readLoop(peer)
             } catch {
@@ -275,9 +278,9 @@ public final class MeshNode: @unchecked Sendable {
         }
     }
 
-    private func add(session: SecureSession, host: String, name: String, model: String, advanced: Bool, input:Bool) -> Peer? {
+    private func add(session: SecureSession, host: String, name: String, model: String, advanced: Bool, input:Bool, screen:Bool) -> Peer? {
         let id = session.peerID
-        guard cooldown[id] == nil else { return nil }
+        guard cooldown[id] == nil, peers[id] != nil || peers.count < 8 else { return nil }
         if let existing = peers[id] {
             // Both ends make the same choice if two simultaneous connections race.
             guard session.sessionTag < existing.session.sessionTag else { return nil }
@@ -287,6 +290,7 @@ public final class MeshNode: @unchecked Sendable {
         let peer = Peer(session: session, name: safeName.isEmpty ? "Mac" : safeName,
                         model: TextSafety.label(model), host: host, trusted: trusted.contains(id))
         peer.info.advanced = advanced;peer.info.inputCapable = advanced && input
+        peer.info.wallCapable = advanced && screen
         peers[id] = peer
         if peer.info.confirmedHere { peer.send(Control(.paired)) }
         publish()

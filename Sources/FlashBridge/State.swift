@@ -9,6 +9,7 @@ enum SectionID: String, CaseIterable, Identifiable {
     case internet = "网络共享"
     case transfer = "传输中心"
     case roam = "键鼠漫游"
+    case wall = "监看大屏"
     case control = "多机中控"
     case backup = "增量备份"
     case studio = "媒体工坊"
@@ -25,6 +26,7 @@ enum SectionID: String, CaseIterable, Identifiable {
         case .internet: return "globe"
         case .transfer: return "arrow.left.arrow.right"
         case .roam: return "computermouse"
+        case .wall: return "rectangle.split.2x2"
         case .control: return "desktopcomputer.and.macbook"
         case .backup: return "clock.arrow.circlepath"
         case .studio: return "film.stack"
@@ -95,10 +97,13 @@ enum NetworkState: Equatable {
 @MainActor final class AppState: ObservableObject {
     @Published var desk = DeskState()
     let roamer = RoamController()
+    let wall = WallController()
     let reportSampler = ReportSampler()
     var samplingReport = false
     var nextReport = Date.distantPast
-    @Published var section: SectionID = .overview
+    @Published var section: SectionID = .overview {
+        didSet { if oldValue == .wall && section != .wall { wall.focus(nil);if wall.fullScreen { wall.toggleFullScreen() } } }
+    }
     @Published var panel: Panel?
     @Published var machine = MachineSnapshot()
     @Published var ports = [PortInfo]()
@@ -215,6 +220,7 @@ enum NetworkState: Equatable {
         launchedAtLogin = SMAppService.mainApp.status == .enabled
         restoreDesk()
         roamer.attach(to:self)
+        wall.attach(to:self)
         do {
             let dir = try FileManager.default.url(for:.applicationSupportDirectory, in:.userDomainMask, appropriateFor:nil, create:true)
             let key = try Identity.load(directory:dir.appendingPathComponent("cn.flashbridge.desktop", isDirectory:true))
@@ -327,7 +333,7 @@ enum NetworkState: Equatable {
     }
     func rescan() { manualScan = true; refreshPorts(); refreshMachine(); mesh?.rescan() }
     func togglePause() {
-        if !paused { roamer.stop();endNetwork() }
+        if !paused { wall.stopAll();roamer.stop();endNetwork() }
         paused.toggle()
         refreshMachine()
         record(paused ? "已暂停设备连接" : "已恢复设备连接")
@@ -335,7 +341,7 @@ enum NetworkState: Equatable {
     func setName(_ text: String) {
         let name = TextSafety.label(text)
         guard !name.isEmpty, name != machineName else { return }
-        guard !sending, activeTransfers.isEmpty, state == .off, desk.web.isEmpty,!roamer.running else {
+        guard !sending, activeTransfers.isEmpty, state == .off, desk.web.isEmpty,!roamer.running,!wall.active else {
             tell("请先结束协作任务、文件传输与网络共享再更名"); return
         }
         machineName = name; defaults.set(name, forKey:"machineName")
@@ -356,7 +362,7 @@ enum NetworkState: Equatable {
         } catch { tell("请先将麋鹿闪桥放入「应用程序」再设置登录启动 · " + error.localizedDescription, warning:true) }
     }
     func updatePower() {
-        let needed = (roamer.running || !desk.awakeUntil.isEmpty || (awake && (sending || state != .off))) && !isLeaving
+        let needed = (wall.active || roamer.running || !desk.awakeUntil.isEmpty || (awake && (sending || state != .off))) && !isLeaving
         if needed && powerAssertion == nil {
             powerAssertion = ProcessInfo.processInfo.beginActivity(options:[.idleSystemSleepDisabled, .userInitiatedAllowingIdleSystemSleep],
                                                                   reason:"麋鹿闪桥正在运行任务、保持唤醒或共享网络")
@@ -378,7 +384,7 @@ enum NetworkState: Equatable {
         }
     }
     func shutdown() {
-        isLeaving = true; ticker?.invalidate();roamer.close()
+        isLeaving = true; ticker?.invalidate();wall.close();roamer.close()
         endNetwork()
         mesh?.shutdown(); updatePower()
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
@@ -398,6 +404,7 @@ enum NetworkState: Equatable {
                 peerGone(id)
                 clearDeskSession(id)
                 roamer.offline(id)
+                wall.offline(id)
             }
             for peer in list where peer.ready && !previousIDs.contains(peer.id) {
                 record("\(peer.name) 已安全连接")
@@ -414,6 +421,7 @@ enum NetworkState: Equatable {
         case .forgotten(let id):
             revokeAll(id)
             roamer.remove(id)
+            wall.offline(id)
             trusted[id] = nil; defaults.set(trusted, forKey:"trusted.v1")
             record("已移除设备 \(id.prefix(8))")
         case .text(let peer, let text):

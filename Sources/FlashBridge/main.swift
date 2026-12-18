@@ -18,6 +18,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                               styleMask:[.titled,.closable,.resizable,.miniaturizable,.fullSizeContentView],
                               backing:.buffered,defer:false)
         self.window = window
+        state.wall.window = window
+        window.collectionBehavior.insert(.fullScreenPrimary)
         window.title = "麋鹿闪桥"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -43,6 +45,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         state.start()
     }
 
+    func windowDidExitFullScreen(_ notification:Notification) { state.wall.fullScreen = false }
+    func windowDidFailToEnterFullScreen(_ window:NSWindow) { state.wall.fullScreen = false }
+    func windowDidResignKey(_ notification:Notification) { state.wall.releaseViewer() }
+    func windowWillClose(_ notification:Notification) { state.wall.endViewing() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { show(); return true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -77,6 +83,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     }
     @objc private func openAbout() { show(); state.panel = .help }
     @objc private func openSettings() { show(); state.section = .settings }
+    @objc private func stopDisplay() { state.wall.stopSharing() }
     @objc private func stopPointer() { state.roamer.stop("键鼠漫游已停止") }
     @objc private func openManual() { state.openManual() }
     @objc private func openGuide() { show(); state.panel = .guide }
@@ -120,7 +127,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         let activity = state.desk.activeJobs.count + state.desk.activeCopies.count + state.desk.serving.count
         if activity > 0 { menu.addItem(withTitle:"\(activity) 项协作任务进行中",action:nil,keyEquivalent:"") }
         if state.roamer.running { add(menu,"立即停止键鼠漫游",#selector(stopPointer)) }
-        for page in [SectionID.roam,.control,.backup,.studio,.ai,.developer] {
+        if state.wall.publishing != nil { add(menu,"停止共享屏幕",#selector(stopDisplay)) }
+        for page in [SectionID.roam,.wall,.control,.backup,.studio,.ai,.developer] {
             guard let index = SectionID.allCases.firstIndex(of:page) else { continue }
             let item = add(menu,page.rawValue,#selector(gotoPage(_:)))
             item.tag = index
@@ -208,6 +216,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     // No stored identity, external networking or configuration changes in UI review.
     private func review(_ folder: URL) {
         NSApp.appearance = NSAppearance(named:.aqua)
+        state.wall.attach(to:state)
         state.loadingHardware = false
         state.machine = Hardware.snapshot(); state.ports = (try? Hardware.ports()) ?? []
         state.machineName = "我的 Mac"
@@ -219,14 +228,29 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         window.orderBack(nil)
         do { try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true) }
         catch { print(error); exit(3) }
-        var cases = SectionID.allCases.map { ($0,false,false) } + [(.overview,true,false),(.overview,false,true),(.internet,false,true),(.transfer,false,true),(.ports,false,true),(.roam,false,true),(.control,false,true),(.studio,false,true),(.backup,false,true),(.ai,false,true),(.developer,false,true),(.control,true,false),(.studio,true,false),(.ai,true,false),(.roam,true,false)]
+        var cases = SectionID.allCases.map { ($0,false,false) } + [(.overview,true,false),(.overview,false,true),(.internet,false,true),(.transfer,false,true),(.ports,false,true),(.roam,false,true),(.wall,false,true),(.control,false,true),(.studio,false,true),(.backup,false,true),(.ai,false,true),(.developer,false,true),(.control,true,false),(.studio,true,false),(.ai,true,false),(.roam,true,false),(.wall,true,false)]
+        var wallModes = ["share","grid","full","focus"]
         func next() {
-            guard !cases.isEmpty else { exit(0) }
+            if cases.isEmpty,wallModes.isEmpty { exit(0) }
+            let mode = cases.isEmpty ? wallModes.removeFirst() : ""
+            if !mode.isEmpty {
+                window.setContentSize(.init(width:1280,height:840))
+                cases.append((.wall,false,false))
+                state.wall.sharingTab = mode == "share"
+                if mode == "share" {
+                    state.wall.recipient = state.wall.targets.first?.id ?? ""
+                    state.wall.reloadScreens()
+                }
+                state.wall.feeds = mode == "share" ? [] : WallExamples.feeds()
+                state.wall.fullScreen = mode == "full" || mode == "focus"
+                if mode == "focus" { state.wall.focus(state.wall.feeds[1].id) }
+            }
             let (page,dark,narrow) = cases.removeFirst()
             if narrow && previews.isEmpty {
                 window.setContentSize(.init(width:965,height:645))
                 connectPreviewPeers()
             }
+            if page == .wall && (narrow || dark) { state.wall.feeds = WallExamples.feeds() }
             NSApp.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
             state.theme = dark ? "dark" : "light"
             state.section = page
@@ -234,7 +258,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                 guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds) else { exit(4) }
                 view.cacheDisplay(in:view.bounds,to:rep)
                 guard let png = rep.representation(using:.png,properties:[:]) else { exit(5) }
-                try! png.write(to:folder.appendingPathComponent(page.rawValue + (dark ? "-dark" : narrow ? "-compact" : "") + ".png"))
+                try! png.write(to:folder.appendingPathComponent(page.rawValue + (!mode.isEmpty ? "-"+mode : dark ? "-dark" : narrow ? "-compact" : "") + ".png"))
+                if page == .wall && mode.isEmpty { state.wall.feeds = [] }
                 next()
             }
         }

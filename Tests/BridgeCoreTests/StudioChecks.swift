@@ -4,6 +4,7 @@ import Foundation
 
 struct WorkResults {
     var input = InputTestState()
+    var wall = WallTestState()
     var web = [WebPreview]()
     var answers = [UUID:Answer]()
     var engines = [String:String]()
@@ -14,6 +15,7 @@ struct WorkResults {
     var snapshots = [UUID:SnapshotInfo]()
     mutating func handle(_ event:WorkEvent) {
         switch event {
+        case .wall(let event): wall.handle(event)
         case .roaming(let event): input.handle(event)
         case .web(let previews): web = previews
         case .answer(let value): answers[value.id] = value
@@ -101,6 +103,7 @@ final class TestCluster {
         try snapshotChecks()
         try serviceChecks()
         try testRoamGeometry()
+        try testWall()
         let beforeDrive = Set(try fm.contentsOfDirectory(atPath:temp.path))
         let drive = try DriveCheck().measure(temp)
         try check(drive.read > 0 && drive.write > 0,"本机顺序写入并校验 128 MiB")

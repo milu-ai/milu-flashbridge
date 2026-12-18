@@ -125,6 +125,9 @@ public struct RemotePointer:Sendable {
         self.bounds = bounds; self.exit = side.opposite
         point = side.opposite.landing(fraction,in:bounds)
     }
+    public mutating func place(_ location:WallPoint) {
+        if location.valid { point = location.position(in:bounds) }
+    }
     public mutating func press(_ button:Int,down:Bool) {
         if down { buttons.insert(button) } else { buttons.remove(button) }
     }

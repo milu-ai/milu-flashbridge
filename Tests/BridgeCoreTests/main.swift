@@ -129,6 +129,7 @@ func integration(_ temp: URL) throws {
     try check(monitors.allSatisfy { $0.state.trusted.count == 2 && $0.state.texts.isEmpty }, "三节点互信且无未授权数据")
     #if DEBUG
     try exerciseRoaming(nodes,monitors)
+    try exerciseWall(nodes,monitors)
     #endif
     a.advertiseInternet(true)
     for i in [1,2] {
@@ -202,6 +203,9 @@ do {
     try TestCluster(temp).run()
     #endif
     if CommandLine.arguments.contains("--loopback") {
+        #if DEBUG
+        try testManyDisplays()
+        #endif
         for index in 1...3 {
             let dir = temp.appendingPathComponent("run-\(index)")
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)

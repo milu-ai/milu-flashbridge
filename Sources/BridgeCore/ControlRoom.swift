@@ -130,6 +130,7 @@ public enum WorkEvent {
     case servingAI(String,UUID,Bool)
     case web([WebPreview])
     case roaming(RoamEvent)
+    case wall(WallEvent)
 }
 
 final class WorkState {
@@ -215,6 +216,7 @@ extension MeshNode {
               payload.count <= 175_000 else { throw BridgeError("无效的协作消息") }
         let id = peer.info.id
         switch command.text {
+        case "wall": try receiveWallPolicy(payload,peer:peer)
         case "roam": try receiveRoamPolicy(payload,peer:peer)
         case "web": try receivePreview(payload,peer:peer)
         case "ai": try receiveInference(payload,peer:peer)
@@ -257,6 +259,7 @@ extension MeshNode {
     }
     func workDisconnected(_ id:String) {
         endRoamingWith(id)
+        endWallWith(id)
         for item in Array(work.web.offers.values) where item.peer == id { removeWeb(item.id) }
         work.engines[id] = nil; workEvent(.engine(id,nil))
         for entry in Array(work.inference.values) where entry.peer == id { finishAI(entry.key,error:"节点已离线") }
@@ -284,6 +287,7 @@ extension MeshNode {
     func shutdownWork() {
         work.isFinishing = true
         clearLocalInput()
+        stopPublishingDisplay()
         for key in Array(work.web.offers.keys) { removeWeb(key) }
         for key in Array(work.inference.keys) { finishAI(key,error:"已退出") }
         for run in Array(work.copies.values) { endCopy(run,error:"已退出") }

@@ -180,6 +180,7 @@ extension AppState {
 
     func handleWork(_ event:WorkEvent) {
         switch event {
+        case .wall(let event):wall.event(event);return
         case .roaming(let event):roamer.event(event);return
         case .permission(let id,let access):
             let before = desk.permitted[id]
